@@ -4,6 +4,7 @@ import { Icon } from '../ui/Icon'
 import { confirm } from '../ui/dialogs'
 import { shortSha } from '../util/format'
 import { CommitDetail } from './CommitDetail'
+import { pathLabel } from './FileList'
 import { StagingPanel } from './StagingPanel'
 import { WorktreePanel } from './WorktreePanel'
 import { cherryPick } from '../actions/refActions'
@@ -36,15 +37,28 @@ function OperationBanner({ repo }: { repo: RepoTab }) {
           </span>
         )}
       </div>
-      {conflicted.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {conflicted.slice(0, 6).map((f) => (
-            <a key={f.path} style={{ cursor: 'pointer', color: 'var(--text-accent)' }} onClick={() => setCenter({ kind: 'conflict', path: f.path })}>
-              {f.path}
-            </a>
+      {conflicted.length > 0 ? (
+        <div className="op-files">
+          {conflicted.slice(0, 8).map((f) => (
+            <button
+              key={f.path}
+              className={`op-file ${repo.center.kind === 'conflict' && repo.center.path === f.path ? 'on' : ''}`}
+              title={`Resolve ${f.path}`}
+              onClick={() => setCenter({ kind: 'conflict', path: f.path })}
+            >
+              <Icon name="warning" size={12} />
+              <span className="op-file-path">{pathLabel(f.path)}</span>
+              <Icon name="chevron-right" size={12} />
+            </button>
           ))}
-          {conflicted.length > 6 && <span className="muted">and {conflicted.length - 6} more…</span>}
+          {conflicted.length > 8 && <span className="muted">and {conflicted.length - 8} more in the Conflicted list…</span>}
         </div>
+      ) : (
+        op !== 'bisect' && (
+          <div className="op-ready">
+            <Icon name="check" size={12} /> No conflicts left; continue when you are ready.
+          </div>
+        )
       )}
       {op !== 'bisect' && (
         <div className="op-banner-actions">

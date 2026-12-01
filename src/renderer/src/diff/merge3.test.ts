@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lcsMatches, merge3, renderMerge, splitLines } from './merge3'
+import { chunkRows, lcsMatches, merge3, mergeOutputRanges, renderMerge, splitLines } from './merge3'
 
 const L = (s: string) => (s === '' ? [] : s.split(' '))
 
@@ -83,5 +83,35 @@ describe('splitLines', () => {
     expect(splitLines('a\nb\n')).toEqual(['a', 'b'])
     expect(splitLines('a\r\nb')).toEqual(['a', 'b'])
     expect(splitLines(null)).toEqual([])
+  })
+})
+
+describe('mergeOutputRanges', () => {
+  const r = merge3(L('a b c d e'), L('a 1 1 c 3 e'), L('a 2 c 4 4 e'))
+
+  it('places each conflict where renderMerge puts its lines', () => {
+    const choices = [
+      { ours: true, theirs: true },
+      { ours: false, theirs: true }
+    ]
+    const out = renderMerge(r, choices)
+    const ranges = mergeOutputRanges(r, choices)
+    expect(ranges).toEqual([
+      { index: 0, start: 1, end: 4 },
+      { index: 1, start: 5, end: 7 }
+    ])
+    expect(out.slice(1, 4)).toEqual(L('1 1 2'))
+    expect(out.slice(5, 7)).toEqual(L('4 4'))
+  })
+
+  it('gives unresolved conflicts an empty range and uses overrides', () => {
+    expect(mergeOutputRanges(r, [], [['x', 'y', 'z']])).toEqual([
+      { index: 0, start: 1, end: 4 },
+      { index: 1, start: 5, end: 5 }
+    ])
+  })
+
+  it('sizes chunks to the taller side', () => {
+    expect(r.map(chunkRows)).toEqual([1, 2, 1, 2, 1])
   })
 })

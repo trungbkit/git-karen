@@ -66,6 +66,17 @@ export const DIFF_KEYBINDINGS: KeyBinding[] = [
   { keys: 'alt+up', command: 'diff:prevFile', description: 'Previous file' }
 ]
 
+/** Shortcuts of the conflict view (handled there, through conflictCommandFor). */
+export const CONFLICT_KEYBINDINGS: KeyBinding[] = [
+  { keys: ']', command: 'conflict:next', description: 'Next conflict' },
+  { keys: '[', command: 'conflict:prev', description: 'Previous conflict' },
+  { keys: 'a', command: 'conflict:takeA', description: 'Take or drop side A for the current conflict' },
+  { keys: 'b', command: 'conflict:takeB', description: 'Take or drop side B for the current conflict' },
+  { keys: 'alt+down', command: 'conflict:nextFile', description: 'Next conflicted file' },
+  { keys: 'alt+up', command: 'conflict:prevFile', description: 'Previous conflicted file' },
+  { keys: 'mod+s', command: 'conflict:save', description: 'Save the output and mark the file resolved' }
+]
+
 const closedTabs: string[] = []
 
 /** Close a tab, remembering it so it can be reopened. */
@@ -321,24 +332,39 @@ function commandFor(keys: string, mac = isMac()): string | undefined {
   return bindingTable.get(keys)
 }
 
-let diffTable: Map<string, string> | null = null
+const viewTables = new Map<KeyBinding[], Map<string, string>>()
 
 /**
- * The diff-view command a key event triggers, if any. Nothing fires while typing, in the terminal, under a dialog or
- * the palette, or on Enter while a button has focus (Enter clicks it).
+ * The command of a view's own shortcuts (`bindings`) a key event triggers, if any. Nothing fires while typing (except
+ * the bindings in `whileTyping`), in the terminal, under a dialog or the palette, or on Enter while a button has focus
+ * (Enter clicks it).
  */
-export function diffCommandFor(e: KeyboardEvent, mac = isMac()): string | undefined {
+function viewCommandFor(e: KeyboardEvent, bindings: KeyBinding[], mac: boolean, whileTyping: string[] = []): string | undefined {
   if (e.defaultPrevented) return undefined
   const keys = eventToKeys(e, mac)
   if (!keys) return undefined
   const active = document.activeElement
-  if (isEditable(active) || active?.closest('.term-panel') || document.querySelector('.modal-overlay') || useStore.getState().fuzzyFinder) return undefined
+  if (active?.closest('.term-panel') || document.querySelector('.modal-overlay') || useStore.getState().fuzzyFinder) return undefined
   if (keys === 'enter' && active?.closest('button, a, select, [role="button"]')) return undefined
-  if (!diffTable) {
-    diffTable = new Map()
-    for (const b of DIFF_KEYBINDINGS) diffTable.set(normaliseBinding(b.keys, mac), b.command)
+  let table = viewTables.get(bindings)
+  if (!table) {
+    table = new Map()
+    for (const b of bindings) table.set(normaliseBinding(b.keys, mac), b.command)
+    viewTables.set(bindings, table)
   }
-  return diffTable.get(keys)
+  const command = table.get(keys)
+  if (command && isEditable(active) && !whileTyping.includes(command)) return undefined
+  return command
+}
+
+/** The diff-view command a key event triggers, if any. */
+export function diffCommandFor(e: KeyboardEvent, mac = isMac()): string | undefined {
+  return viewCommandFor(e, DIFF_KEYBINDINGS, mac)
+}
+
+/** The conflict-view command a key event triggers, if any; saving also works while editing the output. */
+export function conflictCommandFor(e: KeyboardEvent, mac = isMac()): string | undefined {
+  return viewCommandFor(e, CONFLICT_KEYBINDINGS, mac, ['conflict:save'])
 }
 
 /** The app command a key event triggers even when the terminal has focus, if any. */

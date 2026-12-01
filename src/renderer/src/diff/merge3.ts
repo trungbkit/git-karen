@@ -130,3 +130,36 @@ export function renderMerge(chunks: Chunk[], choices: ConflictChoice[], override
   }
   return out
 }
+
+/** Where conflict `index` landed in the rendered output: lines [start, end); empty when no side is taken yet. */
+export interface OutputRange {
+  index: number
+  start: number
+  end: number
+}
+
+/** The output line ranges of every conflict, in the same order and with the same rules as `renderMerge`. */
+export function mergeOutputRanges(chunks: Chunk[], choices: ConflictChoice[], overrides: (string[] | null)[] = []): OutputRange[] {
+  const ranges: OutputRange[] = []
+  let line = 0
+  let c = 0
+  for (const chunk of chunks) {
+    if (chunk.kind === 'conflict') {
+      const override = overrides[c]
+      const choice = choices[c] ?? { ours: false, theirs: false }
+      let n = 0
+      if (override) n += override.length
+      else if (choice.ours) n += chunk.ours.length
+      if (choice.theirs) n += chunk.theirs.length
+      ranges.push({ index: c, start: line, end: line + n })
+      line += n
+      c++
+    } else line += chunk.lines.length
+  }
+  return ranges
+}
+
+/** Rows a chunk takes in the side-by-side panes, so both sides stay aligned line for line. */
+export function chunkRows(chunk: Chunk): number {
+  return chunk.kind === 'stable' ? chunk.lines.length : Math.max(chunk.ours.length, chunk.theirs.length)
+}
