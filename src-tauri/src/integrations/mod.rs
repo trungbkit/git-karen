@@ -8,17 +8,18 @@
 //   `gh auth login` is all the setup needed. integrations.json records which hosts do this and as which gh account.
 // - Every API call is made here, through curl (http.rs).
 // - GitHub pull requests can also be read in full, commented on, reviewed and merged, and their Actions job logs
-//   read (github_pr.rs).
+//   read (github_pr.rs). The repository's Actions workflow runs are listed, re-run and cancelled (github_actions.rs).
 // - The provider comes from the remote URL (remote.rs): the public hosts are built in, self-hosted ones configured.
 pub mod gh;
 mod github;
+pub mod github_actions;
 pub mod github_pr;
 mod gitlab;
 pub mod http;
 pub mod remote;
 pub mod secrets;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -34,8 +35,8 @@ use remote::{HostConfig, Kind, Provider, RepoRef};
 use secrets::{Keychain, SecretStore};
 
 const TIMEOUT_SECS: u32 = 20;
-/// CI results that may still change are refetched at most this often, whatever the caller asks
-const MIN_PENDING_AGE: Duration = Duration::from_secs(30);
+/// CI results that may still change (and those of hot commits) are refetched at most this often, whatever the caller asks
+const MIN_PENDING_AGE: Duration = Duration::from_secs(15);
 /// Commits without any check are rechecked at most this often (CI may not have started yet)
 const MIN_NONE_AGE: Duration = Duration::from_secs(600);
 /// Shas fetched per CI request
@@ -216,8 +217,11 @@ struct CiEntry {
 }
 
 impl CiEntry {
-    fn fresh(&self, max_age: Duration) -> bool {
+    /// `hot`: the commit was just pushed or its runs just changed. Its checks may not have started yet, a later
+    /// workflow may still join, a run may be re-run: whatever is cached, it is asked again like a pending one.
+    fn fresh(&self, max_age: Duration, hot: bool) -> bool {
         match &self.status {
+            _ if hot => self.at.elapsed() < max_age.max(MIN_PENDING_AGE),
             Some(s) if s.state.is_final() => true,
             Some(_) => self.at.elapsed() < max_age.max(MIN_PENDING_AGE),
             None => self.at.elapsed() < max_age.max(MIN_NONE_AGE),
@@ -851,6 +855,26 @@ impl Integrations {
         github_pr::job_log(&self.api(&r.provider).await?, &r, job_id).await
     }
 
+    pub async fn workflow_runs(&self, repo: &str, remote: Option<String>, branch: Option<String>, limit: u32) -> Result<Vec<github_actions::WorkflowRun>, String> {
+        let r = self.github_repo(repo, remote, "Listing Actions runs").await?;
+        github_actions::runs(&self.api(&r.provider).await?, &r, branch.as_deref(), limit).await
+    }
+
+    pub async fn workflow_jobs(&self, repo: &str, remote: Option<String>, run_id: u64) -> Result<Vec<github_actions::WorkflowJob>, String> {
+        let r = self.github_repo(repo, remote, "Listing Actions jobs").await?;
+        github_actions::jobs(&self.api(&r.provider).await?, &r, run_id).await
+    }
+
+    pub async fn rerun_workflow(&self, repo: &str, remote: Option<String>, run_id: u64, failed_only: bool) -> Result<(), String> {
+        let r = self.github_repo(repo, remote, "Re-running Actions").await?;
+        github_actions::rerun(&self.api(&r.provider).await?, &r, run_id, failed_only).await
+    }
+
+    pub async fn cancel_workflow(&self, repo: &str, remote: Option<String>, run_id: u64) -> Result<(), String> {
+        let r = self.github_repo(repo, remote, "Cancelling Actions").await?;
+        github_actions::cancel(&self.api(&r.provider).await?, &r, run_id).await
+    }
+
     /// Fetch a PR's head and check it out. Same-repository PRs check out their real branch (tracking the remote);
     /// fork PRs go to `pr/<n>` (GitHub) or `mr/<n>` (GitLab) from the provider's read-only PR ref. Never forces:
     /// a local `pr/<n>` with commits of its own makes the fetch fail instead of losing them.
@@ -866,17 +890,20 @@ impl Integrations {
     }
 
     /// CI status of commits, from the cache when fresh. Final results are kept for the session; pending ones are
-    /// refetched when older than `max_age_secs` (at least 30s), commits without checks every 10 minutes. Polling is
-    /// best effort: no token, unsupported providers, rate limits and errors just return what is cached.
-    pub async fn ci_statuses(&self, repo: &str, remote: Option<String>, shas: Vec<String>, max_age_secs: u64) -> Result<HashMap<String, CiStatus>, String> {
+    /// refetched when older than `max_age_secs` (at least 15s), commits without checks every 10 minutes. `hot` shas
+    /// (just pushed, or with runs that just changed) are refetched like pending ones whatever their cached state, and
+    /// go first. Polling is best effort: no token, unsupported providers, rate limits and errors return what is cached.
+    pub async fn ci_statuses(&self, repo: &str, remote: Option<String>, shas: Vec<String>, max_age_secs: u64, hot: Vec<String>) -> Result<HashMap<String, CiStatus>, String> {
         let Ok((_, r)) = self.repo_ref(repo, remote).await else { return Ok(HashMap::new()) };
         let key = format!("{}|{}", r.provider.api_url, r.path);
-        let shas: Vec<String> = shas.into_iter().map(|s| s.to_ascii_lowercase()).filter(|s| is_full_sha(s)).take(MAX_CI_SHAS * 2).collect();
+        let hot: HashSet<String> = hot.into_iter().map(|s| s.to_ascii_lowercase()).collect();
+        let mut shas: Vec<String> = shas.into_iter().map(|s| s.to_ascii_lowercase()).filter(|s| is_full_sha(s)).take(MAX_CI_SHAS * 2).collect();
+        shas.sort_by_key(|s| !hot.contains(s));
         let max_age = Duration::from_secs(max_age_secs);
         let stale: Vec<String> = {
             let cache = self.ci.lock().unwrap();
             let known = cache.get(&key);
-            shas.iter().filter(|s| !known.and_then(|k| k.get(*s)).is_some_and(|e| e.fresh(max_age))).take(MAX_CI_SHAS).cloned().collect()
+            shas.iter().filter(|s| !known.and_then(|k| k.get(*s)).is_some_and(|e| e.fresh(max_age, hot.contains(*s)))).take(MAX_CI_SHAS).cloned().collect()
         };
         if !stale.is_empty() && r.provider.kind.api_supported() {
             if let Ok(api) = self.api(&r.provider).await {
@@ -954,6 +981,12 @@ impl Integrations {
             "reviewPullRequest" => v(self.review_pull_request(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get(3)?).await?),
             "mergePullRequest" => v(self.merge_pull_request(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get(3)?).await?),
             "jobLog" => v(self.job_log(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
+            "workflowRuns" => v(self
+                .workflow_runs(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<u32>>(3)?.unwrap_or(github_actions::MAX_RUNS))
+                .await?),
+            "workflowJobs" => v(self.workflow_jobs(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
+            "rerunWorkflow" => v(self.rerun_workflow(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<bool>>(3)?.unwrap_or(false)).await?),
+            "cancelWorkflow" => v(self.cancel_workflow(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
             "checkoutPullRequest" => v(self
                 .checkout_pull_request(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<String>>(3)?.unwrap_or_default(), a.get::<Option<bool>>(4)?.unwrap_or(false))
                 .await?),
@@ -967,7 +1000,9 @@ impl Integrations {
                     a.get::<String>(5)?,
                 )
                 .await?),
-            "ciStatuses" => v(self.ci_statuses(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<u64>>(3)?.unwrap_or(60)).await?),
+            "ciStatuses" => v(self
+                .ci_statuses(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<u64>>(3)?.unwrap_or(60), a.get::<Option<Vec<String>>>(4)?.unwrap_or_default())
+                .await?),
             "authorAvatars" => v(self.author_avatars(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
             _ => Err(format!("Unknown method: {method}")),
         }
@@ -1096,7 +1131,7 @@ mod tests {
         assert_eq!(s.repo_info(repo, Some("origin".into())).await.unwrap().unwrap().path, "me/fork");
         assert!(s.repo_info(repo, Some("--upload-pack=x".into())).await.unwrap().is_none());
         // without a token, CI polling is silently empty and PR listing explains what to do
-        assert!(s.ci_statuses(repo, None, vec!["a".repeat(40)], 60).await.unwrap().is_empty());
+        assert!(s.ci_statuses(repo, None, vec!["a".repeat(40)], 60, vec![]).await.unwrap().is_empty());
         assert_eq!(s.author_avatars(repo, None, vec!["a".repeat(40)]).await.unwrap(), Default::default());
         assert!(s.author_avatars(repo, Some("origin".into()), vec!["a".repeat(40)]).await.unwrap_err().contains("Preferences > Integrations"));
         assert!(s.pull_requests(repo, Some("origin".into())).await.unwrap_err().contains("Preferences > Integrations"));
@@ -1158,12 +1193,18 @@ mod tests {
     fn ci_cache_freshness() {
         let st = |state| Some(CiStatus { state, checks: vec![] });
         let old = Instant::now() - Duration::from_secs(120);
-        assert!(CiEntry { status: st(CiState::Success), at: old }.fresh(Duration::from_secs(60)));
-        assert!(!CiEntry { status: st(CiState::Pending), at: old }.fresh(Duration::from_secs(60)));
-        // pending results are never refetched more often than every 30s
-        assert!(CiEntry { status: st(CiState::Pending), at: Instant::now() - Duration::from_secs(10) }.fresh(Duration::ZERO));
-        assert!(CiEntry { status: None, at: old }.fresh(Duration::from_secs(60)));
-        assert!(!CiEntry { status: None, at: Instant::now() - Duration::from_secs(700) }.fresh(Duration::from_secs(60)));
+        let min = Duration::from_secs(60);
+        assert!(CiEntry { status: st(CiState::Success), at: old }.fresh(min, false));
+        assert!(!CiEntry { status: st(CiState::Pending), at: old }.fresh(min, false));
+        // pending results are never refetched more often than every 15s
+        assert!(CiEntry { status: st(CiState::Pending), at: Instant::now() - Duration::from_secs(10) }.fresh(Duration::ZERO, false));
+        assert!(!CiEntry { status: st(CiState::Pending), at: Instant::now() - Duration::from_secs(20) }.fresh(Duration::ZERO, false));
+        assert!(CiEntry { status: None, at: old }.fresh(min, false));
+        assert!(!CiEntry { status: None, at: Instant::now() - Duration::from_secs(700) }.fresh(min, false));
+        // a hot commit (just pushed, re-run) is asked again whatever is cached: no checks yet, or a final result
+        assert!(!CiEntry { status: None, at: old }.fresh(min, true));
+        assert!(!CiEntry { status: st(CiState::Success), at: old }.fresh(min, true));
+        assert!(CiEntry { status: None, at: Instant::now() - Duration::from_secs(10) }.fresh(Duration::ZERO, true));
     }
 
     #[test]

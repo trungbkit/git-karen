@@ -34,6 +34,19 @@
 .lp-pr-msg { padding: 4px 10px 6px 24px; font-size: 11px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .lp-pr-msg.error { color: var(--danger); }
 
+/* left panel: Actions runs */
+.lp-run .lp-run-wf { color: var(--text); font-weight: 500; }
+.lp-run .lp-run-title { color: var(--text-secondary); }
+.lp-run-branch { flex: 0 1 auto; max-width: 90px; font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--bg-panel-3); color: var(--text-secondary); }
+.lp-run-age { flex: none; font-size: 11px; color: var(--text-disabled); font-variant-numeric: tabular-nums; }
+.lp-run.active .lp-run-age { color: var(--warning); }
+.lp-job { cursor: pointer; }
+.lp-job .lp-name { color: var(--text-secondary); }
+.lp-job:hover .lp-name { color: var(--text); }
+.lp-more { color: var(--text-accent); cursor: pointer; font-size: 12px; }
+.lp-run-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--warning); }
+.lp-add.on { opacity: 1; color: var(--text-accent); }
+
 /* preferences: integrations */
 .int-account { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .int-account-head { display: flex; align-items: center; gap: 8px; }

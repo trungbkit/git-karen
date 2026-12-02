@@ -24,6 +24,7 @@ import { buildRefTree, filterRefItems, type RefTreeNode } from '../util/refTree'
 import { scrollToSha } from '../graph/nav'
 import { RefCard, useHoverCard } from '../graph/RefCard'
 import { PullRequestsSection } from './PullRequestList'
+import { ActionsSection } from './ActionsList'
 import { useRovingFocus } from '../ui/roving'
 import '../styles/shell.css'
 
@@ -244,6 +245,8 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
         </Section>
 
         <PullRequestsSection repo={repo} filter={filter} isCollapsed={isCollapsed} onToggle={toggle} />
+
+        <ActionsSection repo={repo} filter={filter} isCollapsed={isCollapsed} onToggle={toggle} />
 
         <Section id="tags" title="Tags" icon="tag" count={tags.length} collapsed={isCollapsed('tags')} onToggle={toggle} onAdd={headSha ? () => void createTagAt(headSha) : undefined} addTitle="Create tag at HEAD">
           {tagItems.map((t) => (

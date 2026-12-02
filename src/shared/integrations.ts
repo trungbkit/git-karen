@@ -231,6 +231,42 @@ export interface JobLog {
   truncated: boolean
 }
 
+/** A GitHub Actions workflow run. */
+export interface WorkflowRun {
+  id: number
+  /** The workflow's name */
+  workflow: string
+  /** The run's title on GitHub: commit message, PR title, … */
+  title: string
+  number: number
+  attempt: number
+  /** push, pull_request, schedule, workflow_dispatch, … */
+  event: string
+  /** queued, in_progress, completed, waiting, requested, pending */
+  status: string
+  conclusion: string | null
+  branch: string | null
+  sha: string
+  actor: string | null
+  url: string
+  /** ISO 8601 */
+  createdAt: string
+  updatedAt: string
+  startedAt: string | null
+  pullRequests: number[]
+}
+
+/** A job of a workflow run (its latest attempt). */
+export interface WorkflowJob {
+  id: number
+  name: string
+  status: string
+  conclusion: string | null
+  startedAt: string | null
+  completedAt: string | null
+  url: string
+}
+
 /** Commit message → link rule. `url` may use $0 (whole match) and $1…$9 (groups). */
 export interface IssueLinkRule {
   pattern: string
@@ -282,8 +318,18 @@ export interface IntegrationsApi {
   checkoutPullRequest(repo: string, remote: string | null, number: number, headBranch: string, sameRepo: boolean): Promise<string>
   /** Fetch a PR's base branch and head without checking anything out; returns the head commit */
   fetchPullRequest(repo: string, remote: string | null, number: number, headBranch: string, sameRepo: boolean, baseBranch: string): Promise<string>
-  /** CI status by sha for the commits that have checks (cached in the backend; stale entries older than maxAgeSecs are refetched) */
-  ciStatuses(repo: string, remote: string | null, shas: string[], maxAgeSecs: number): Promise<Record<string, CiStatus>>
+  /** Recent GitHub Actions runs, newest first (all branches, or only `branch`) */
+  workflowRuns(repo: string, remote: string | null, branch: string | null, limit?: number): Promise<WorkflowRun[]>
+  /** The jobs of a run's latest attempt */
+  workflowJobs(repo: string, remote: string | null, runId: number): Promise<WorkflowJob[]>
+  /** Run a finished run again: every job, or only the failed ones */
+  rerunWorkflow(repo: string, remote: string | null, runId: number, failedOnly: boolean): Promise<void>
+  cancelWorkflow(repo: string, remote: string | null, runId: number): Promise<void>
+  /**
+   * CI status by sha for the commits that have checks (cached in the backend; stale entries older than maxAgeSecs are
+   * refetched). `hot` shas (just pushed, runs just changed) are refetched whatever is cached, like pending ones.
+   */
+  ciStatuses(repo: string, remote: string | null, shas: string[], maxAgeSecs: number, hot?: string[]): Promise<Record<string, CiStatus>>
   /** GitHub avatars of the commits' authors; shas in neither field weren't answered */
   authorAvatars(repo: string, remote: string | null, shas: string[]): Promise<AuthorAvatars>
 }

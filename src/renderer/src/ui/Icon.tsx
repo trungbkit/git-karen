@@ -302,7 +302,13 @@ const ICONS = {
       <path d="M2 13.5c.6-2.4 2.3-3.7 4.5-3.7s3.9 1.3 4.5 3.7M12.5 4.5v4M10.5 6.5h4" />
     </>
   ),
-  shield: <path d="M8 1.8 13 3.6v4c0 3.1-2.1 5.4-5 6.6-2.9-1.2-5-3.5-5-6.6v-4z" />
+  shield: <path d="M8 1.8 13 3.6v4c0 3.1-2.1 5.4-5 6.6-2.9-1.2-5-3.5-5-6.6v-4z" />,
+  workflow: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M6.5 5.5v5l4-2.5z" />
+    </>
+  )
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof ICONS

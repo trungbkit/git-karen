@@ -164,7 +164,11 @@ const integrations: IntegrationsApi = {
   checkoutPullRequest: (repo, remote, number, headBranch, sameRepo) => hostingCall('checkoutPullRequest', repo, remote, number, headBranch, sameRepo),
   fetchPullRequest: (repo, remote, number, headBranch, sameRepo, baseBranch) =>
     hostingCall('fetchPullRequest', repo, remote, number, headBranch, sameRepo, baseBranch),
-  ciStatuses: (repo, remote, shas, maxAgeSecs) => hostingCall('ciStatuses', repo, remote, shas, maxAgeSecs),
+  workflowRuns: (repo, remote, branch, limit) => hostingCall('workflowRuns', repo, remote, branch, limit ?? null),
+  workflowJobs: (repo, remote, runId) => hostingCall('workflowJobs', repo, remote, runId),
+  rerunWorkflow: (repo, remote, runId, failedOnly) => hostingCall('rerunWorkflow', repo, remote, runId, failedOnly),
+  cancelWorkflow: (repo, remote, runId) => hostingCall('cancelWorkflow', repo, remote, runId),
+  ciStatuses: (repo, remote, shas, maxAgeSecs, hot) => hostingCall('ciStatuses', repo, remote, shas, maxAgeSecs, hot ?? []),
   authorAvatars: (repo, remote, shas) => hostingCall('authorAvatars', repo, remote, shas)
 }
 
