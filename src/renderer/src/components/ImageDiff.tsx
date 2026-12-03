@@ -17,6 +17,9 @@ const MIME: Record<string, string> = {
 
 const extension = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 
+/** MIME type of an image file, by extension (undefined when it is not one the app shows). */
+export const imageMime = (path: string): string | undefined => MIME[extension(path)]
+
 /** Whether the file is an image the diff view can show as pictures (by extension). */
 export function isImagePath(path: string): boolean {
   return extension(path) in MIME

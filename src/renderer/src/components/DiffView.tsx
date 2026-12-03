@@ -18,7 +18,9 @@ import { DIFF_CELL_BUDGET, wordDiff, type Range } from '../diff/wordDiff'
 import { EXPAND_STEP, contextMatches, diffGaps, gapParts, revealLines, splitFileLines, type Gap, type LineRange } from '../diff/expand'
 import { IGNORE_WHITESPACE_KEY, WRAP_KEY, readLocal, useStoredFlag, writeLocal } from '../diff/settings'
 import { showContextMenu } from '../ui/ContextMenu'
-import { ImageDiff, isImagePath, isSvgPath } from './ImageDiff'
+import { ImageDiff, imageSides, isImagePath, isSvgPath } from './ImageDiff'
+import { Markdown } from '../ui/Markdown'
+import { languageForPath } from '../highlight/languages'
 import { DelayedDiffSkeleton } from '../ui/Skeleton'
 import { scrollBehavior } from '../ui/appearance'
 import '../styles/detail.css'
@@ -336,6 +338,21 @@ export function DiffBody({
   )
 }
 
+/** The text File View shows: the new side, or the old content of a deleted file. */
+function fileViewText(diff: FileDiff): string {
+  const keep = (t: DiffLine['type']) => (diff.isDeleted ? t === 'del' : t !== 'del' && t !== 'meta')
+  return diff.hunks.flatMap((h) => h.lines.filter((l) => keep(l.type)).map((l) => l.content)).join('\n')
+}
+
+/** File View of a Markdown file, rendered. Relative images are read from the same revision as the file. */
+function MarkdownPreview({ diff, repoPath, target }: { diff: FileDiff; repoPath: string; target: DiffTarget }) {
+  const source = useMemo(() => fileViewText(diff), [diff])
+  const { before, after } = imageSides(target, diff)
+  const side = after ?? before
+  const base = useMemo(() => side && { repo: repoPath, rev: side.rev, path: side.path }, [repoPath, side?.rev, side?.path])
+  return <Markdown className="md-doc" source={source} base={base ?? undefined} />
+}
+
 /** File View: the file as it is after the change, with added lines marked (deleted files show their old content). */
 function FileBody({ diff, wrap }: { diff: FileDiff; wrap: boolean }) {
   const numbered = useMemo(() => diff.hunks.map(numberLines), [diff])
@@ -473,6 +490,8 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
   const [ignoreWs, setIgnoreWs] = useStoredFlag(IGNORE_WHITESPACE_KEY)
   /** SVG files show their text diff instead of the pictures */
   const [svgAsText, setSvgAsText] = useStoredFlag('kc:svgAsText')
+  /** Markdown files render in File View; every file starts as source */
+  const [mdPreview, setMdPreview] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [anchor, setAnchor] = useState<{ h: number; l: number } | null>(null)
   const [showLarge, setShowLarge] = useState(false)
@@ -492,7 +511,9 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
   // Partial staging needs a normal diff of this repo (patches from -w or whole-file diffs don't apply cleanly).
   const canStage = isWorking && !cwd
   const image = isImagePath(target.path)
+  const isMarkdown = languageForPath(target.path) === 'markdown'
   const showImage = image && !!diff && (diff.binary || (isSvgPath(target.path) && !svgAsText))
+  const showPreview = view === 'file' && isMarkdown && mdPreview && !!diff && !diff.binary
   const canStageLines = canStage && view === 'diff' && mode !== 'inline' && !ignoreWs && !showImage
   // Working-tree diffs must reload whenever status refreshes; commit diffs never change.
   const statusDep = isWorking ? (cwd ? repo.worktrees : repo.status) : null
@@ -524,6 +545,7 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
     setShowLarge(false)
     setFocusHunk(0)
     lastSignature.current = null
+    setMdPreview(false)
     bodyRef.current?.scrollTo({ top: 0 })
   }, [targetKey, optsKey])
 
@@ -839,6 +861,9 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
           {image && isSvgPath(path) && (
             <ToolButton icon="image" title={svgAsText ? 'Show as image' : 'Show the text diff'} on={!svgAsText} onClick={() => setSvgAsText(!svgAsText)} />
           )}
+          {view === 'file' && isMarkdown && !diff?.binary && (
+            <ToolButton icon="preview" title={mdPreview ? 'Show the source' : 'Preview Markdown'} on={mdPreview} onClick={() => setMdPreview(!mdPreview)} />
+          )}
           {view === 'diff' && !showImage && (
             <ToolButton
               icon="whitespace"
@@ -847,7 +872,7 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
               onClick={() => setIgnoreWs(!ignoreWs)}
             />
           )}
-          {!showImage && <ToolButton icon="wrap" title="Word wrap" on={wrap} onClick={() => setWrap(!wrap)} />}
+          {!showImage && !showPreview && <ToolButton icon="wrap" title="Word wrap" on={wrap} onClick={() => setWrap(!wrap)} />}
         </span>
         <span className="dv-group">
           <ToolButton icon="eye" title="Blame" disabled={!!cwd} onClick={() => setCenter({ kind: 'history', path, blame: true })} />
@@ -880,6 +905,8 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
           </div>
         ) : showImage ? (
           <ImageDiff repo={repoPath} target={target} diff={diff} />
+        ) : showPreview ? (
+          <MarkdownPreview diff={diff} repoPath={repoPath} target={target} />
         ) : view === 'file' ? (
           <FileBody diff={diff} wrap={wrap} />
         ) : (

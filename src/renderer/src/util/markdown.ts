@@ -1,85 +1,85 @@
-// The small Markdown subset AI write-ups use: headings, bullet and numbered lists (nested by indentation), fenced
-// code, paragraphs, and **bold** / `code` inline. Anything else reads fine as plain text.
+// Markdown → sanitized HTML, used for README previews, pull request text and AI write-ups.
+// marked renders GitHub-flavored Markdown; DOMPurify strips scripts, event handlers and javascript: URLs.
+import DOMPurify from 'dompurify'
+import { Marked, type Tokens } from 'marked'
 
-export type Inline = { kind: 'text' | 'bold' | 'code'; text: string }
+/** Prefix GitHub uses for heading ids, so they cannot clobber document properties (DOMPurify drops those). */
+export const HEADING_ID_PREFIX = 'user-content-'
 
-export type Block =
-  | { kind: 'heading'; level: number; inline: Inline[] }
-  | { kind: 'list'; ordered: boolean; items: { level: number; inline: Inline[] }[] }
-  | { kind: 'code'; lang: string; text: string }
-  | { kind: 'paragraph'; inline: Inline[] }
-
-/** Split a line into plain, **bold** and `code` runs. Unclosed markers stay as text. */
-export function parseInline(text: string): Inline[] {
-  const out: Inline[] = []
-  const push = (kind: Inline['kind'], t: string) => {
-    if (!t) return
-    const last = out[out.length - 1]
-    if (kind === 'text' && last?.kind === 'text') last.text += t
-    else out.push({ kind, text: t })
-  }
-  const re = /`([^`]+)`|\*\*([^*]+)\*\*/g
-  let at = 0
-  for (const m of text.matchAll(re)) {
-    push('text', text.slice(at, m.index))
-    if (m[1] !== undefined) push('code', m[1])
-    else push('bold', m[2])
-    at = m.index! + m[0].length
-  }
-  push('text', text.slice(at))
-  return out
+/** GitHub's heading anchor: lowercase, punctuation dropped, spaces to hyphens. */
+export function slugify(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-')
 }
 
-const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }
+const decodeEntities = (s: string) => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e: string) => ENTITIES[e])
 
-export function parseMarkdown(source: string): Block[] {
-  const lines = source.replace(/\r/g, '').split('\n')
-  const blocks: Block[] = []
-  let paragraph: string[] = []
-  const flush = () => {
-    if (paragraph.length) blocks.push({ kind: 'paragraph', inline: parseInline(paragraph.join(' ')) })
-    paragraph = []
+let seenSlugs = new Map<string, number>()
+
+const marked = new Marked({
+  gfm: true,
+  renderer: {
+    heading({ tokens, depth }: Tokens.Heading) {
+      const plain = this.parser.parseInline(tokens, this.parser.textRenderer)
+      const base = slugify(decodeEntities(plain.replace(/<[^>]*>/g, '')))
+      const n = seenSlugs.get(base) ?? 0
+      seenSlugs.set(base, n + 1)
+      const id = HEADING_ID_PREFIX + (n ? `${base}-${n}` : base)
+      return `<h${depth} id="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`
+    }
   }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const fence = /^\s*```([\w+-]*)\s*$/.exec(line)
-    if (fence) {
-      flush()
-      const body: string[] = []
-      while (++i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i])
-      blocks.push({ kind: 'code', lang: fence[1], text: body.join('\n') })
-      continue
+})
+
+/** True for a URL with a scheme (https:, data:, mailto:) or protocol-relative (//host). */
+export const isAbsoluteUrl = (url: string) => /^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)
+
+let purify: ReturnType<typeof DOMPurify> | null = null
+function getPurify() {
+  if (purify) return purify
+  purify = DOMPurify(window)
+  // Relative images are files in the repository: keep the path aside so the webview never requests it,
+  // and let the Markdown component load it from git.
+  purify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName !== 'IMG') return
+    const src = node.getAttribute('src')
+    if (src && !isAbsoluteUrl(src)) {
+      node.setAttribute('data-local-src', src)
+      node.removeAttribute('src')
     }
-    const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line)
-    if (heading) {
-      flush()
-      blocks.push({ kind: 'heading', level: heading[1].length, inline: parseInline(heading[2]) })
-      continue
-    }
-    const item = LIST_ITEM.exec(line)
-    if (item) {
-      flush()
-      const ordered = /\d/.test(item[2])
-      const level = Math.min(3, Math.floor(item[1].replace(/\t/g, '  ').length / 2))
-      const last = blocks[blocks.length - 1]
-      const entry = { level, inline: parseInline(item[3]) }
-      // nested items join the list they are under, whatever their own marker
-      if (last?.kind === 'list' && (last.ordered === ordered || level > 0)) last.items.push(entry)
-      else blocks.push({ kind: 'list', ordered, items: [entry] })
-      continue
-    }
-    if (!line.trim()) {
-      flush()
-      continue
-    }
-    const last = blocks[blocks.length - 1]
-    // an indented line right after a list item continues it
-    if (!paragraph.length && last?.kind === 'list' && /^\s+\S/.test(line) && !/^\s*$/.test(lines[i - 1] ?? '')) {
-      last.items[last.items.length - 1].inline.push(...parseInline(` ${line.trim()}`))
-      continue
-    }
-    paragraph.push(line.trim())
+  })
+  return purify
+}
+
+/** Renders Markdown to sanitized HTML. `breaks` turns single newlines into line breaks (as in GitHub comments). */
+export function renderMarkdown(source: string, opts: { breaks?: boolean } = {}): string {
+  seenSlugs = new Map()
+  const html = marked.parse(source, { async: false, breaks: !!opts.breaks }) as string
+  return getPurify().sanitize(html)
+}
+
+/**
+ * Resolves a link or image reference in the Markdown file at `filePath` to a path from the repository root.
+ * A leading `/` starts at the root. Returns null for references that leave the repository.
+ */
+export function resolveRepoPath(filePath: string, ref: string): string | null {
+  let target = ref.replace(/[?#].*$/, '')
+  try {
+    target = decodeURIComponent(target)
+  } catch {
+    // keep it as written
   }
-  flush()
-  return blocks
+  if (!target) return null
+  const parts = target.startsWith('/') ? [] : filePath.split('/').slice(0, -1)
+  for (const seg of target.split('/')) {
+    if (!seg || seg === '.') continue
+    if (seg === '..') {
+      if (!parts.length) return null
+      parts.pop()
+    } else parts.push(seg)
+  }
+  return parts.length ? parts.join('/') : null
 }

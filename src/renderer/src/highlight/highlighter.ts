@@ -84,9 +84,14 @@ export function withinLimits(text: string): boolean {
  * Tokenizes `text` as the language inferred from `path`. Returns one token array per line,
  * or null when the language is unknown, the input is too large, or tokenizing fails.
  */
-export async function tokenizeLines(path: string, text: string, theme: ThemeKind): Promise<Token[][] | null> {
+export function tokenizeLines(path: string, text: string, theme: ThemeKind): Promise<Token[][] | null> {
   const lang = languageForPath(path)
-  if (!lang || !withinLimits(text)) return null
+  return lang ? tokenizeAs(lang, text, theme) : Promise.resolve(null)
+}
+
+/** Tokenizes `text` as the Shiki language `lang` (see tokenizeLines). */
+export async function tokenizeAs(lang: string, text: string, theme: ThemeKind): Promise<Token[][] | null> {
+  if (!withinLimits(text)) return null
   const key = `${lang}|${theme}|${hashText(text)}`
   const hit = cacheGet(key)
   if (hit) return hit

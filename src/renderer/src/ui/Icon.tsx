@@ -252,6 +252,13 @@ const ICONS = {
       <path d="M8 5.5v4M6 7.5h4M6 11.5h4" />
     </>
   ),
+  // Markdown mark: a framed "M" and a down arrow
+  preview: (
+    <>
+      <rect x="1.5" y="3.5" width="13" height="9" rx="1.5" />
+      <path d="M4 10.5v-5l2 2.5 2-2.5v5M11 5.5v5M9.5 9l1.5 1.5L12.5 9" />
+    </>
+  ),
   wrap: <path d="M2.5 4h11M2.5 8h9a2 2 0 0 1 0 4H8m1.5-1.5L8 12l1.5 1.5M2.5 12H5" />,
   whitespace: <path d="M7 13.5v-11M10 13.5v-11M11.5 2.5H6.5a3 3 0 0 0 0 6H7" />,
   image: (

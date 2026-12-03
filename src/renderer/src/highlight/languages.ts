@@ -136,3 +136,17 @@ export function languageForPath(path: string): string | null {
   const ext = lower.slice(dot + 1)
   return BY_EXTENSION[ext] ?? null
 }
+
+/** Fence names that are neither a file extension nor a Shiki id. */
+const FENCE_ALIASES: Record<string, string> = {
+  shell: 'shellscript', console: 'shellscript', sh: 'shellscript', golang: 'go', 'c++': 'cpp', 'c#': 'csharp',
+  dockerfile: 'docker', makefile: 'make', 'objective-c': 'objc', yml: 'yaml', md: 'markdown', proto3: 'proto'
+}
+
+/** The Shiki language id for a Markdown code fence (```ts, ```python, ```bash), or null. */
+export function languageForFence(fence: string): string | null {
+  const name = fence.trim().toLowerCase()
+  if (!name) return null
+  const lang = FENCE_ALIASES[name] ?? BY_EXTENSION[name] ?? name
+  return lang in LANGUAGE_LOADERS ? lang : null
+}

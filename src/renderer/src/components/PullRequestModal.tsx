@@ -191,7 +191,7 @@ function Conversation({ repo, remote, pr, onChanged }: { repo: string; remote: s
         <div className="prd-item-head">
           <b>{pr.author}</b> <span className="muted">opened this pull request</span>
         </div>
-        {pr.body.trim() ? <Markdown source={pr.body} /> : <span className="muted">No description.</span>}
+        {pr.body.trim() ? <Markdown source={pr.body} breaks /> : <span className="muted">No description.</span>}
       </div>
       {pr.timeline.map((t, i) => (
         <div key={i} className={`prd-item prd-${t.kind}`}>
@@ -204,7 +204,7 @@ function Conversation({ repo, remote, pr, onChanged }: { repo: string; remote: s
               </a>
             )}
           </div>
-          {t.body.trim() && <Markdown source={t.body} />}
+          {t.body.trim() && <Markdown source={t.body} breaks />}
         </div>
       ))}
       <div className="prd-compose">
