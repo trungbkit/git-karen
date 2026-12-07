@@ -238,7 +238,7 @@ export function PreferencesModal() {
     <Modal
       title="Preferences"
       onClose={close}
-      width={720}
+      width={880}
       footer={
         <>
           <button className="btn" onClick={close}>

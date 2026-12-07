@@ -150,6 +150,7 @@ const integrations: IntegrationsApi = {
   setToken: (host, token) => hostingCall('setToken', host, token),
   test: (host) => hostingCall('test', host),
   ghStatus: () => hostingCall('ghStatus'),
+  sshAliases: () => hostingCall('sshAliases'),
   useGh: (host, enabled, user) => hostingCall('useGh', host, enabled, user),
   repoInfo: (repo, remote) => hostingCall('repoInfo', repo, remote ?? null),
   pullRequests: (repo, remote) => hostingCall('pullRequests', repo, remote ?? null),

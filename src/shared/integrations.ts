@@ -42,6 +42,12 @@ export interface GhStatus {
   error: string | null
 }
 
+/** A `Host` alias in ~/.ssh/config with the host it connects to (both lowercased). */
+export interface SshAlias {
+  alias: string
+  hostName: string
+}
+
 /** A self-hosted host. Empty URLs mean the default derived from the host. */
 export interface HostConfig {
   host: string
@@ -295,6 +301,8 @@ export interface IntegrationsApi {
   setToken(host: string, token: string | null): Promise<HostingAccount[]>
   /** What the GitHub CLI is installed as and signed in to */
   ghStatus(): Promise<GhStatus>
+  /** Host aliases defined in ~/.ssh/config (and the files it includes) */
+  sshAliases(): Promise<SshAlias[]>
   /** Take a GitHub host's token from the GitHub CLI (as `user`, or gh's active account when null), or stop (`enabled` false) */
   useGh(host: string, enabled: boolean, user: string | null): Promise<HostingAccount[]>
   /** Call the API with the stored token; returns who it belongs to */

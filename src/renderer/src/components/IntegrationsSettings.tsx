@@ -2,7 +2,7 @@
 // immediately) or, for GitHub hosts, the GitHub CLI's login; self-hosted hosts; and the active repository's issue link
 // rules (saved with the other preferences).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { GhStatus, HostConfig, HostingAccount, HostingKind, IssueLinkConfig, IssueLinkRule } from '@shared/integrations'
+import type { GhStatus, HostConfig, HostingAccount, HostingKind, IssueLinkConfig, IssueLinkRule, SshAlias } from '@shared/integrations'
 import { useHosting, useRepoHosting } from '../state/hosting'
 import { compileRules, linkify, validateRule } from '../util/issueLinks'
 import { basename } from '../util/format'
@@ -10,7 +10,7 @@ import '../styles/detail.css'
 import '../styles/hosting.css'
 
 const KINDS: { id: HostingKind; label: string }[] = [
-  { id: 'github', label: 'GitHub Enterprise' },
+  { id: 'github', label: 'GitHub (Enterprise or SSH alias)' },
   { id: 'gitlab', label: 'GitLab (self-managed)' },
   { id: 'bitbucket', label: 'Bitbucket Server (web links only)' },
   { id: 'azure', label: 'Azure DevOps Server (web links only)' }
@@ -28,6 +28,13 @@ function tokenPage(a: HostingAccount): string | null {
 }
 
 type Status = { state: 'running' | 'ok' | 'error'; message: string }
+
+/** The public host an SSH alias connects to, as the provider it is (null for anything else). */
+function publicHost(hostName: string): { kind: HostingKind; webUrl: string } | null {
+  if (hostName === 'github.com' || hostName === 'ssh.github.com') return { kind: 'github', webUrl: 'https://github.com' }
+  if (hostName === 'gitlab.com' || hostName === 'altssh.gitlab.com') return { kind: 'gitlab', webUrl: 'https://gitlab.com' }
+  return null
+}
 
 /** The host gh knows an account by: its web host (an SSH alias of github.com is github.com to gh). */
 function ghHostOf(a: HostingAccount): string {
@@ -86,13 +93,23 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
   const [hostError, setHostError] = useState<string | null>(null)
   const [gh, setGh] = useState<GhStatus | null>(null)
   const [ghUsers, setGhUsers] = useState<Record<string, string>>({})
+  const [sshAliases, setSshAliases] = useState<SshAlias[]>([])
 
   const loadGh = () => void window.integrations.ghStatus().then(setGh, () => setGh({ installed: false, version: null, accounts: [], error: null }))
 
   useEffect(() => {
     void window.integrations.accounts().then(setAccounts, (e: Error) => setLoadError(e.message))
     loadGh()
+    void window.integrations.sshAliases().then(setSshAliases, () => setSshAliases([]))
   }, [])
+
+  // what a host typed in the self-hosted form connects to, when ~/.ssh/config makes it an alias of a public host
+  const newHostAlias = useMemo(() => {
+    const host = newHost.host.trim().toLowerCase()
+    const a = sshAliases.find((x) => x.alias === host)
+    const target = a && publicHost(a.hostName)
+    return a && target ? { ...target, hostName: a.hostName } : null
+  }, [newHost.host, sshAliases])
 
   const updated = (list: HostingAccount[]) => {
     setAccounts(list)
@@ -149,6 +166,11 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
     }
   }
 
+  /** Add an SSH alias of github.com: a host of its own, so it can have its own token or gh account. */
+  const addGithubAlias = async (alias: string) => {
+    updated(await window.integrations.saveHost({ host: alias, kind: 'github', apiUrl: '', webUrl: 'https://github.com' }))
+  }
+
   const removeHost = async (host: string) => {
     try {
       updated(await window.integrations.removeHost(host))
@@ -159,8 +181,10 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
 
   const addHost = async () => {
     setHostError(null)
+    // an SSH alias of a public host needs that host's URLs, not ones derived from the alias name
+    const config = newHostAlias && !newHost.webUrl.trim() && !newHost.apiUrl.trim() ? { ...newHost, kind: newHostAlias.kind, webUrl: newHostAlias.webUrl } : newHost
     try {
-      updated(await window.integrations.saveHost(newHost))
+      updated(await window.integrations.saveHost(config))
       setNewHost({ host: '', kind: newHost.kind, apiUrl: '', webUrl: '' })
     } catch (e) {
       setHostError((e as Error).message)
@@ -179,6 +203,8 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
         const page = tokenPage(a)
         const head = accountStatus(a)
         const ghHost = ghHostOf(a)
+        // a configured host that is an SSH alias of a public one (e.g. github-work for a second GitHub account)
+        const alias = !a.builtIn && (ghHost === 'github.com' || ghHost === 'gitlab.com')
         const ghAccounts = gh?.accounts.filter((g) => g.host === ghHost) ?? []
         // '' = gh's active account
         const ghUser = ghUsers[a.host] ?? a.ghUser ?? ''
@@ -203,9 +229,14 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
           <div key={a.host} className="int-account">
             <div className="int-account-head">
               <span className="host">{a.host}</span>
-              <span className="hint">{a.builtIn ? a.label : `${a.label} · ${a.apiUrl}`}</span>
+              <span className="hint">{a.builtIn ? a.label : alias ? `${a.label} · SSH alias of ${ghHost}` : `${a.label} · ${a.apiUrl}`}</span>
               <span className={`status ${head.ok ? 'ok' : ''}`}>{head.text}</span>
             </div>
+            {alias && (
+              <span className="hint">
+                Repositories whose remote is <code>git@{a.host}:owner/repo.git</code> use this connection.
+              </span>
+            )}
             {a.gh && (
               <>
                 <div className="int-row">
@@ -292,6 +323,13 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
                 </button>
               </div>
             )}
+            {a.builtIn && a.host === 'github.com' && (
+              <AddGithubAlias
+                suggestions={sshAliases.filter((x) => publicHost(x.hostName)?.kind === 'github' && !accounts.some((o) => o.host === x.alias))}
+                known={sshAliases}
+                onAdd={addGithubAlias}
+              />
+            )}
           </div>
         )
       })}
@@ -299,7 +337,7 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
       <h3>Self-hosted host</h3>
       <span className="hint">
         For GitHub Enterprise, self-managed GitLab, or an SSH alias (e.g. github-work) of a public host. The host is matched against your remote URLs. Leave the URLs empty
-        for the defaults (https://host, and /api/v3 or /api/v4).
+        for the defaults (https://host, and /api/v3 or /api/v4); an alias found in ~/.ssh/config gets its public host’s URLs.
       </span>
       <div className="row2">
         <Field label="Host">
@@ -329,9 +367,112 @@ export function IntegrationsSettings({ repo, issueLinks, onIssueLinks }: Props) 
         </button>
         {hostError && <span className="field-error">{hostError}</span>}
       </div>
+      {newHostAlias && !newHost.webUrl.trim() && !newHost.apiUrl.trim() && (
+        <span className="hint">
+          {newHost.host.trim()} is an SSH alias of {newHostAlias.hostName} in ~/.ssh/config: it will be added as {newHostAlias.kind === 'github' ? 'GitHub' : 'GitLab'} with{' '}
+          {newHostAlias.webUrl}.
+        </span>
+      )}
 
       {repo ? <IssueLinkSettings repo={repo} issueLinks={issueLinks} onIssueLinks={onIssueLinks} /> : <span className="hint">Open a repository to set up its issue links.</span>}
     </>
+  )
+}
+
+/**
+ * Under github.com: add another GitHub account as an SSH alias of github.com, suggesting the aliases ~/.ssh/config
+ * defines. Each alias is its own host, with its own token or GitHub CLI account.
+ */
+function AddGithubAlias({ suggestions, known, onAdd }: { suggestions: SshAlias[]; known: SshAlias[]; onAdd(alias: string): Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const add = async (alias: string) => {
+    const host = alias.trim()
+    if (!host) return
+    setError(null)
+    setBusy(true)
+    try {
+      await onAdd(host)
+      setName('')
+      setOpen(false)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="int-row">
+        <button className="btn small ghost" onClick={() => setOpen(true)}>
+          Add another GitHub account…
+        </button>
+        {suggestions.length > 0 && (
+          <span className="hint">
+            {suggestions.length === 1 ? `SSH alias ${suggestions[0].alias}` : `${suggestions.length} SSH aliases`} of github.com found in ~/.ssh/config
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  const typed = name.trim().toLowerCase()
+  const match = known.find((x) => x.alias === typed)
+  return (
+    <div className="int-alias">
+      <span className="hint">
+        Another account connects through an SSH alias of github.com: a <code>Host github-work</code> block with <code>HostName github.com</code> and that account’s{' '}
+        <code>IdentityFile</code> in ~/.ssh/config, and remotes written as <code>git@github-work:owner/repo.git</code>. The alias gets its own token or GitHub CLI
+        account.
+      </span>
+      {suggestions.length > 0 && (
+        <div className="int-row int-suggest">
+          <span className="int-gh-label">From ~/.ssh/config:</span>
+          {suggestions.map((x) => (
+            <button key={x.alias} className="btn small" disabled={busy} onClick={() => void add(x.alias)}>
+              Add {x.alias}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="int-row">
+        <input
+          autoFocus
+          spellCheck={false}
+          placeholder="SSH alias, e.g. github-work"
+          aria-label="SSH alias"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void add(name)}
+        />
+        <button className="btn small" disabled={!typed || busy} onClick={() => void add(name)}>
+          Add alias
+        </button>
+        <button className="btn small ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+      {error ? (
+        <span className="field-error">{error}</span>
+      ) : (
+        typed &&
+        (match && publicHost(match.hostName)?.kind !== 'github' ? (
+          <span className="field-error">
+            {typed} connects to {match.hostName} in ~/.ssh/config, not github.com.
+          </span>
+        ) : (
+          !match && (
+            <span className="hint">
+              {typed} is not in ~/.ssh/config yet. Add a <code>Host {typed}</code> block with <code>HostName github.com</code> so git can connect through it.
+            </span>
+          )
+        ))
+      )}
+    </div>
   )
 }
 

@@ -10,6 +10,8 @@
 // - GitHub pull requests can also be read in full, commented on, reviewed and merged, and their Actions job logs
 //   read (github_pr.rs). The repository's Actions workflow runs are listed, re-run and cancelled (github_actions.rs).
 // - The provider comes from the remote URL (remote.rs): the public hosts are built in, self-hosted ones configured.
+//   An SSH alias of a public host (Host github-work in ~/.ssh/config) is configured like a self-hosted one, which is
+//   how a second account on that host gets its own token; ssh_config.rs reads the aliases to suggest them.
 pub mod gh;
 mod github;
 pub mod github_actions;
@@ -18,6 +20,7 @@ mod gitlab;
 pub mod http;
 pub mod remote;
 pub mod secrets;
+mod ssh_config;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -367,6 +370,12 @@ pub struct Integrations {
     gh_env: OnceCell<Vec<(String, String)>>,
     /// Tokens read from gh, by host, with when they were read
     gh_tokens: Mutex<HashMap<String, (String, Instant)>>,
+}
+
+/// The SSH aliases in ~/.ssh/config, offered as hosts for another account on a public provider.
+async fn ssh_aliases() -> Vec<ssh_config::SshAlias> {
+    let Some(home) = std::env::home_dir() else { return vec![] };
+    tokio::task::spawn_blocking(move || ssh_config::aliases(&home)).await.unwrap_or_default()
 }
 
 async fn git_out(repo: &str, args: &[&str]) -> Result<String, String> {
@@ -967,6 +976,7 @@ impl Integrations {
             }
             "test" => v(self.test(&a.get::<String>(0)?).await?),
             "ghStatus" => v(self.gh_status().await),
+            "sshAliases" => v(ssh_aliases().await),
             "useGh" => {
                 self.use_gh(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?;
                 v(self.accounts().await?)
