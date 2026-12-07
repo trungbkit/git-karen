@@ -315,7 +315,11 @@ impl GitService {
                     )),
                     "worktreeLock" => ret!(self.worktree_lock(r, &a.get::<String>(1)?, a.get(2)?, a.get(3)?)),
                     "worktreePrune" => ret!(self.worktree_prune(r)),
-                    "getConfig" => ret!(self.get_config(Some(r).filter(|s| !s.is_empty()), &a.get::<String>(1)?)),
+                    "getConfig" => ret!(self.get_config_in(
+                        Some(r).filter(|s| !s.is_empty()),
+                        &a.get::<String>(1)?,
+                        a.get::<Option<bool>>(2)?.unwrap_or(false)
+                    )),
                     "setConfig" => ret!(self.set_config(
                         Some(r).filter(|s| !s.is_empty()),
                         &a.get::<String>(1)?,
@@ -1567,11 +1571,19 @@ impl GitService {
 
     // ----------------------------------------------------------------- config
 
+    /// The value git uses: the repository's, falling back to global and system (only global without a repository).
     pub async fn get_config(&self, repo: Option<&str>, key: &str) -> Res<Option<String>> {
+        self.get_config_in(repo, key, false).await
+    }
+
+    /// `local`: only the repository's own `.git/config`, not what it inherits from global or system.
+    pub async fn get_config_in(&self, repo: Option<&str>, key: &str, local: bool) -> Res<Option<String>> {
         let cwd = repo.map(PathBuf::from).unwrap_or_else(home);
         let mut a = args!["config"];
         if repo.is_none() {
             a.push("--global".into());
+        } else if local {
+            a.push("--local".into());
         }
         a.extend(args!["--get", config_key(key)?]);
         let r = git(&cwd, &a, Opts::read().ok(&[0, 1])).await?;

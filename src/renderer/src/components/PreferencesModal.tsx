@@ -97,17 +97,26 @@ export function PreferencesModal() {
   }
 
   useEffect(() => {
-    const get = (repo: string | null, key: string) => window.git.getConfig(repo, key).then((v) => v ?? '', () => '')
+    let cancelled = false
+    const get = (repo: string | null, key: string, local = false) => window.git.getConfig(repo, key, local).then((v) => v ?? '', () => '')
     void (async () => {
-      const g = { name: await get(null, 'user.name'), email: await get(null, 'user.email') }
-      // Repo-local values: read through the repo, but only keep them when they differ from global.
-      const rName = activeRepo ? await get(activeRepo, 'user.name') : ''
-      const rEmail = activeRepo ? await get(activeRepo, 'user.email') : ''
-      const r = { name: rName !== g.name ? rName : '', email: rEmail !== g.email ? rEmail : '' }
+      const [gName, gEmail, rName, rEmail] = await Promise.all([
+        get(null, 'user.name'),
+        get(null, 'user.email'),
+        // only the repository's own .git/config: an inherited global value is not an override
+        activeRepo ? get(activeRepo, 'user.name', true) : '',
+        activeRepo ? get(activeRepo, 'user.email', true) : ''
+      ])
+      if (cancelled) return
+      const g = { name: gName, email: gEmail }
+      const r = { name: rName, email: rEmail }
       setGlobalId(g)
       setRepoId(r)
       setLoadedIds({ global: g, repo: r })
     })()
+    return () => {
+      cancelled = true
+    }
   }, [activeRepo])
 
   useEffect(() => {
@@ -179,11 +188,14 @@ export function PreferencesModal() {
       saved.current = true
       await saveAi()
       if (loadedIds) {
-        if (globalId.name !== loadedIds.global.name) await window.git.setConfig(null, 'user.name', globalId.name, true)
-        if (globalId.email !== loadedIds.global.email) await window.git.setConfig(null, 'user.email', globalId.email, true)
+        // an emptied field removes the key (the repository then falls back to the global identity)
+        const put = (repo: string | null, key: string, value: string, was: string) =>
+          value === was ? undefined : value ? window.git.setConfig(repo, key, value, repo === null) : window.git.unsetConfig(repo, key, repo === null)
+        await put(null, 'user.name', globalId.name.trim(), loadedIds.global.name)
+        await put(null, 'user.email', globalId.email.trim(), loadedIds.global.email)
         if (activeRepo) {
-          if (repoId.name !== loadedIds.repo.name && repoId.name) await window.git.setConfig(activeRepo, 'user.name', repoId.name)
-          if (repoId.email !== loadedIds.repo.email && repoId.email) await window.git.setConfig(activeRepo, 'user.email', repoId.email)
+          await put(activeRepo, 'user.name', repoId.name.trim(), loadedIds.repo.name)
+          await put(activeRepo, 'user.email', repoId.email.trim(), loadedIds.repo.email)
         }
       }
       if (loadedSigning) {

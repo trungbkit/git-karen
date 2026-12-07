@@ -777,6 +777,22 @@ async fn reads_and_writes_local_config() {
     assert_eq!(svc.get_config(None, "user.name").await.unwrap().as_deref(), Some("Test User"));
 }
 
+#[tokio::test]
+async fn local_config_ignores_inherited_values() {
+    let (svc, _d, repo) = setup().await;
+    // the global identity is inherited, not set in the repository
+    assert_eq!(svc.get_config_in(Some(&repo), "user.name", false).await.unwrap().as_deref(), Some("Test User"));
+    assert_eq!(svc.get_config_in(Some(&repo), "user.name", true).await.unwrap(), None);
+    // a repository identity equal to the global one is still the repository's own
+    svc.set_config(Some(&repo), "user.name", "Test User", false).await.unwrap();
+    assert_eq!(svc.get_config_in(Some(&repo), "user.name", true).await.unwrap().as_deref(), Some("Test User"));
+    svc.unset_config(Some(&repo), "user.name", false).await.unwrap();
+    assert_eq!(svc.get_config_in(Some(&repo), "user.name", true).await.unwrap(), None);
+    // through the IPC dispatcher, as the renderer calls it
+    let v = svc.call("getConfig", vec![serde_json::json!(repo), serde_json::json!("user.name"), serde_json::json!(true)]).await.unwrap();
+    assert!(v.is_null());
+}
+
 // ---------------------------------------------------------------- smart commit
 
 #[tokio::test]

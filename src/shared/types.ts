@@ -793,7 +793,8 @@ export interface GitApi {
   worktreePrune(repo: string): Promise<void>
 
   // config
-  getConfig(repo: string | null, key: string): Promise<string | null>
+  /** The value in effect, or with `local` only the repository's own .git/config; `repo` null reads the global config */
+  getConfig(repo: string | null, key: string, local?: boolean): Promise<string | null>
   setConfig(repo: string | null, key: string, value: string, global?: boolean): Promise<void>
   /** Remove a config key (no error when it is not set) */
   unsetConfig(repo: string | null, key: string, global?: boolean): Promise<void>
