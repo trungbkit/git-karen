@@ -1,12 +1,46 @@
 # Karen
 
-A local-first desktop Git client. It has no account, cloud, team or licensing features.
+A local-first desktop Git client for macOS, Linux and Windows, built on your system `git`, with no account, cloud or telemetry.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, and [docs/TODO.md](docs/TODO.md) for open work.
+<!--
+  Main screenshot goes here (see docs/images/README.md for the list of shots):
+  ![Karen showing the commit graph, a commit's changed files and the staging panel](docs/images/main.png)
+-->
 
-## Features
+## Install
 
-### Repositories
+Download the installer for your system from the [latest release](https://github.com/trungbkit/git-karen/releases/latest):
+
+| System | File |
+|---|---|
+| macOS, Apple Silicon (M1 and later) | `Karen_<version>_aarch64.dmg` |
+| macOS, Intel | `Karen_<version>_x64.dmg` |
+| Windows 10 and 11 (x64) | `Karen_<version>_x64-setup.exe` (or `Karen_<version>_x64_en-US.msi` for managed installs) |
+| Debian, Ubuntu (x64) | `Karen_<version>_amd64.deb` |
+| Fedora, openSUSE (x64) | `Karen-<version>-1.x86_64.rpm` |
+| Other Linux (x64) | `Karen_<version>_amd64.AppImage` |
+
+Karen runs the `git` already on your machine: it needs `git` 2.30 or later on `PATH`, and `git-lfs` for the LFS features. Once installed, Karen updates itself from GitHub releases (Preferences → General turns this off).
+
+**macOS: first launch.** The macOS build is not notarized by Apple yet, so macOS blocks it the first time with "Karen cannot be opened" or "Karen is damaged". After moving Karen to Applications, either:
+- run `xattr -dr com.apple.quarantine /Applications/Karen.app` in Terminal, or
+- open Karen once, then go to System Settings → Privacy & Security and click **Open Anyway** (right-click → Open no longer works on macOS 15 and later).
+
+**Windows: first launch.** The installer is not code-signed, so SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+## Highlights
+
+- **A graph that keeps up with big histories:** virtualised rows, older commits loaded as you scroll, and history search by message, author, SHA, path or content.
+- **Precise staging and review:** stage by file, hunk or line; split and word-level diffs; blame and file history that follow renames.
+- **Safe history editing:** interactive rebase, a three-way merge tool, an Undo toast after destructive actions, and previews of what an action would lose.
+- **Pull requests and CI** from GitHub and GitLab (including self-hosted) with your own token or the GitHub CLI: checkout, create, review, and Actions logs.
+- **Optional AI with your own key** (Anthropic, OpenAI or Gemini): commit messages, splitting changes into commits, conflict resolution, PR review.
+- **Local-first:** no account, no telemetry; tokens and keys stay in the OS keychain and never reach the UI.
+
+<details>
+<summary><strong>All features</strong></summary>
+
+#### Repositories
 - Open, clone (with progress) and init repositories; several repositories open at once in tabs
 - Welcome screen with recent and favourite repositories, and discovery of repositories in chosen folders
 - Workspaces: named groups of repositories with branch, ahead/behind and change counts for each
@@ -15,7 +49,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, a
 - Clone, fetch, pull and push can be stopped from the toolbar; a fetch never holds up committing
 - Username, password, SSH key passphrase and host key prompts from git and ssh appear in a dialog (nothing is stored)
 
-### Commit graph
+#### Commit graph
 - Virtualised commit graph with its own lane layout, in a rich (avatars) or compact style
 - Older commits load as you scroll to the end, down to the first commit; picking a branch whose tip is further back loads up to it
 - Optional author, date, SHA, changes and description columns, with resizable widths
@@ -25,19 +59,19 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, a
 - Commit details with changed files, signature status (OpenPGP, SSH, X.509) and issue links
 - Compare view: two commits, or a branch against the default branch (ahead/behind and changed files)
 
-### Staging and committing
+#### Staging and committing
 - Stage, unstage and discard by file, hunk or line, with the keyboard or the mouse
 - Commit with templates, amend, sign-off, signing (and a signing test), and skipping hooks
 - Co-authored-by picker from recent authors, commit message history, and an optional Conventional Commits type/scope picker and lint
 - Push after commit, and `.gitignore` entries from the file list
 
-### Diffs and review
+#### Diffs and review
 - Unified and split diffs with word-level changes, syntax highlighting, whitespace toggle and expandable context
 - Image diffs in three modes
 - File history that follows renames, and blame that follows moved and copied lines and steps back through history
 - Open a file in your external editor at a given line
 
-### Branches, tags and history
+#### Branches, tags and history
 - Create, rename, delete, check out and set upstream for branches; check out remote branches as tracking branches
 - Clean up merged branches: list the local branches already merged into a remote or local branch, including squash and rebase merges, and delete them, and optionally their branches on the remote, in one step
 - Annotated and lightweight tags, pushed to or deleted from remotes
@@ -46,26 +80,26 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, a
 - Continue, skip or abort a merge, rebase, cherry-pick or revert in progress
 - Three-way merge tool with its own diff3, or take "ours"/"theirs" for whole files
 
-### Remotes and hosting
+#### Remotes and hosting
 - Fetch (with prune), pull (merge, fast-forward only, rebase) and push (force, set upstream), with progress
 - Add, edit and remove remotes
 - GitHub and GitLab (including self-hosted) with your own token: pull request list, PR checkout, PR creation and CI status badges
 - Bitbucket and Azure DevOps remotes are detected and get web links
 - Tokens are kept in the OS keychain and never reach the UI
 
-### Stashes, submodules, worktrees, Gitflow and LFS
+#### Stashes, submodules, worktrees, Gitflow and LFS
 - Stash (optionally with untracked files), apply, pop and drop
 - Add and update submodules
 - Add, remove, lock and prune worktrees, with a panel showing each worktree's changes
 - Gitflow: init, then start and finish feature, release and hotfix branches (built in, no git-flow install needed)
 - Git LFS: track patterns, and fetch, pull, push, prune and checkout
 
-### Undo and recovery
+#### Undo and recovery
 - An Undo toast after destructive actions (discard, amend, pull, reset, branch delete, stash pop and drop, force push and more)
 - Previews of what an action would lose: discarded lines, unmerged or orphaned commits
 - Reflog view of HEAD to get back to any earlier state
 
-### AI (optional, with your own key)
+#### AI (optional, with your own key)
 - Commit messages and pull request titles and descriptions from Anthropic (Claude), OpenAI or Gemini
 - Smart commit: stage → commit → push → open a pull request in one flow, against configurable target branches
 - Split the working-tree changes into several commits grouped by the AI
@@ -76,19 +110,48 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, a
 - Quick setup right where AI is needed (smart commit, split, Preferences): paste a key, the provider is recognised from it, and it is checked with a tiny request before it is saved
 - Keys are kept in the OS keychain (or a file only you can read when no keychain is available) and stay in the backend; environment variables such as `ANTHROPIC_API_KEY` are picked up as well
 
-### Interface
+#### Interface
 - Command palette, fuzzy finder, and keyboard shortcuts for most actions (with a shortcut reference)
 - Built-in terminal, or your external terminal
 - Dark, light, Nord and Solarized themes, following the system theme, with a custom accent colour and compact density
 - First-run guide on the welcome screen
 - Automatic updates from GitHub releases: downloaded in the background, installed when you restart (Preferences → General turns them off; Check for Updates in the Karen menu, or the Help menu on Windows and Linux, checks now)
 
-## Requirements
+</details>
+
+## Network access
+
+Karen has no account, telemetry or crash reporting. Apart from what `git` itself does with your remotes, these are the only connections it makes:
+
+| What | Sent where | When | Turn it off |
+|---|---|---|---|
+| Fetch, pull, push, clone | Your remotes, through `git` | When you run them, and auto-fetch every minute by default | Preferences → General → Auto-fetch interval `0` |
+| Author avatars | A SHA-256 hash of each author's email to Gravatar; GitHub `noreply` addresses load from `avatars.githubusercontent.com`; for GitHub repositories you have connected, commit SHAs to GitHub's API to find the author's account | When commits with those authors are on screen | Preferences → UI customization → *Show author avatars* (initials are shown instead) |
+| Hosting | The GitHub or GitLab API of the repository's host, with your token or the GitHub CLI's | Only for hosts you connect in Preferences → Integrations: pull requests, CI status, issues and Actions, polled while the window is visible | Disconnect the host |
+| AI | The provider you configured (or the base URL you set): the diff, commit messages, conflicting files or pull request diff the feature needs, plus your instructions | Only when you run an AI action, and a tiny request to check a key when you save it | Leave AI unconfigured |
+| Updates | `latest.json` from this repository's GitHub releases, then the installer when a newer version exists | 15 seconds after launch and every 6 hours | Preferences → General → *Check for updates automatically* |
+| Images in Markdown | The hosts of `https:` images referenced by a Markdown preview or a pull request description | When you open one | Not configurable |
+
+Bitbucket and Azure DevOps remotes only get web links; Karen makes no requests to them. Hosting and AI requests go through the system `curl` and honour `HTTPS_PROXY` and `NO_PROXY`.
+
+## Platform support
+
+| Platform | Status | Notes |
+|---|---|---|
+| macOS 13 or later (Apple Silicon, Intel) | Main platform | Developed and used daily |
+| Linux x64 | Experimental | Built and released with every version, tested less. Needs WebKitGTK 4.1 (Ubuntu 22.04, Debian 12, Fedora 36 or later). Without a Secret Service (GNOME Keyring, KWallet), AI keys are kept in a file only you can read |
+| Windows 10 and 11 x64 | Experimental | Built and released with every version, tested less. The `karen` command line tool is not available |
+
+There are no arm64 builds for Linux or Windows yet. Reports from Linux and Windows are welcome.
+
+## Development
+
+### Requirements
 - Node 22 or later
 - Rust 1.80 or later (`rustup`), plus the platform prerequisites for [Tauri 2](https://tauri.app/start/prerequisites/) (on macOS, the Xcode command line tools)
 - `git` 2.30 or later on `PATH` (and `git-lfs` for the LFS features)
 
-## Development
+### Commands
 ```sh
 npm install
 npm run dev          # start the app (Vite hot reload for the UI, Rust rebuilt on change)
@@ -97,6 +160,8 @@ npm run typecheck
 npm run build        # release app bundle in src-tauri/target/release/bundle/
 npm run package:mac  # macOS .app and .dmg; pass arm64, x64 or universal
 ```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, and [docs/TODO.md](docs/TODO.md) for open work.
 
 ## Releasing
 Bump the version (in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`), commit and tag in one step:
@@ -120,13 +185,7 @@ Add the private key as repository secrets before tagging a release; a tag build 
 Keep a backup of the private key: without it, installed copies can no longer be updated, and a new key pair only reaches users who install a release by hand. Local builds (`npm run build`, `npm run package:mac`) do not need the key; they make no updater packages.
 
 ### macOS signing
-Without a paid Apple Developer Program membership the macOS build is ad-hoc signed and not notarized, so Gatekeeper blocks it on first launch ("Karen cannot be opened" or "Karen is damaged"). After moving Karen to Applications, either:
-- run `xattr -dr com.apple.quarantine /Applications/Karen.app`, or
-- open Karen once, then go to System Settings → Privacy & Security and click **Open Anyway** (right-click → Open no longer works on macOS 15 and later).
-
-Each release also carries these instructions in its notes.
-
-To sign with a Developer ID certificate and notarize instead, add these repository secrets (Settings → Secrets and variables → Actions); the workflow uses them as soon as they exist:
+Without a paid Apple Developer Program membership the macOS build is ad-hoc signed and not notarized, so Gatekeeper blocks it on first launch (see [Install](#install)); each release carries the workaround in its notes. To sign with a Developer ID certificate and notarize instead, add these repository secrets (Settings → Secrets and variables → Actions); the workflow uses them as soon as they exist:
 
 | Secret | Value |
 |---|---|
