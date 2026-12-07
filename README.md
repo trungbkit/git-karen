@@ -161,9 +161,21 @@ npm run build        # release app bundle in src-tauri/target/release/bundle/
 npm run package:mac  # macOS .app and .dmg; pass arm64, x64 or universal
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, and [docs/TODO.md](docs/TODO.md) for open work.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for scope and design choices, and [docs/TODO.md](docs/TODO.md) for open work.
 
 ## Releasing
+
+### Versions
+Versions follow [semantic versioning](https://semver.org/):
+- **patch** (1.1.0 → 1.1.1): fixes only;
+- **minor** (1.1.1 → 1.2.0): at least one new feature (a `feat` commit since the last release);
+- **major** (1.2.0 → 2.0.0): an upgrade that drops a supported system or cannot keep the user's settings and data without a manual step.
+
+Up to 1.0.15 every release was a patch release, including those with new features; the rule above applies from the next release on.
+
+Release notes are generated from the merged pull requests and grouped by label (`enhancement`, `bug`, `documentation`, `dependencies`; see [.github/release.yml](.github/release.yml)). Label a pull request `skip-changelog` to leave it out.
+
+### Cutting a release
 Bump the version (in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`), commit and tag in one step:
 ```sh
 npm run bump -- 1.0.1          # or: patch | minor | major
@@ -201,7 +213,13 @@ src/shared/          IPC contract (types.ts) and command ids
 src-tauri/           Tauri (Rust) backend: git CLI service, parsers, file watcher, terminals (pty), app state, menu
 src/renderer/        React UI: graph/, components/, diff/ (patch building, diff3), state/ (zustand)
   src/platform/      bridge.ts: window.git, window.app and window.term on top of Tauri IPC
+orca-git-graph/      Separate plugin, see below
 ```
+
+`orca-git-graph/` is not part of the Karen app: it is a standalone plugin that draws a read-only commit graph in a sidebar panel of [Orca](https://github.com/stablyai/orca), using Karen's lane layout. It has its own [README](orca-git-graph/README.md), version and tests (`npm test` inside the folder), and is not built or shipped with Karen.
+
+## Contributing
+Bug reports, fixes and testing on Linux and Windows are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as described in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 [MIT](LICENSE)

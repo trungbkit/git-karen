@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in Karen does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please search the existing issues first. For a security problem, do not open an issue: see SECURITY.md.
+        Leave out tokens, keys, private repository names and anything else you would not post publicly.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a repository with …
+        2. Click …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: System version
+      description: For example macOS 15.2, Windows 11 24H2, Ubuntu 24.04 (GNOME, Wayland).
+    validations:
+      required: true
+  - type: input
+    id: karen-version
+    attributes:
+      label: Karen version
+      description: Shown in Preferences → General.
+      placeholder: "1.0.15"
+    validations:
+      required: true
+  - type: input
+    id: git-version
+    attributes:
+      label: git version
+      description: Output of `git --version`.
+      placeholder: git version 2.47.1
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message, logs or screenshots
+      description: The error text Karen showed, the details from "Copy details" if an error panel appeared, or a screenshot.
+      render: text

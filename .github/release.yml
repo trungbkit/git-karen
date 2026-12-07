@@ -1,0 +1,16 @@
+# Groups the automatically generated release notes (generate_release_notes in workflows/release.yml) by pull
+# request label. Only merged pull requests are listed; commits pushed straight to main do not appear.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+  categories:
+    - title: New features
+      labels: [enhancement, feature]
+    - title: Fixes
+      labels: [bug, fix]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ['*']
