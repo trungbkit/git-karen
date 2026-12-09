@@ -1,0 +1,78 @@
+/* HUD theme: loaded on demand by ui/themeStyles.ts while it is the active theme. In the `themes` cascade layer
+   (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
+@layer themes {
+  /* HUD: near-black blue ground, one cyan signal accent, cool grey-blue text. Made for the HUD UI style (styles/hud.css) but
+     works with any style. */
+  :root[data-theme='hud'] {
+    --bg-app: #070b10;
+    --bg-toolbar: #0a0f15;
+    --bg-panel: #0b1118;
+    --bg-panel-2: #0d141c;
+    --bg-panel-3: #121b25;
+    --bg-input: rgba(0, 0, 0, 0.35);
+    --bg-hover: rgba(58, 214, 240, 0.06);
+    --bg-selected: rgba(58, 214, 240, 0.13);
+    --bg-selected-strong: rgba(58, 214, 240, 0.24);
+    --border: rgba(58, 214, 240, 0.12);
+    --border-strong: rgba(58, 214, 240, 0.24);
+    --overlay: rgba(2, 5, 8, 0.7);
+
+    --text: #d6e6ee;
+    --text-secondary: #8fa7b3;
+    --text-disabled: #5d7682;
+    --text-accent: #6fe3f5;
+    --text-inverse: #070b10;
+
+    --accent: #3ad6f0;
+    --on-accent: #04121a;
+    --on-solid: #04121a;
+    --success: #5fe3a1;
+    --warning: #f0b43a;
+    --danger: #ff7a86;
+    --info: #6fb8ff;
+
+    --diff-add-bg: rgba(95, 227, 161, 0.1);
+    --diff-add-strong: rgba(95, 227, 161, 0.26);
+    --diff-del-bg: rgba(255, 122, 134, 0.1);
+    --diff-del-strong: rgba(255, 122, 134, 0.26);
+    --diff-meta-bg: rgba(58, 214, 240, 0.08);
+    --stats-added: #3fb883;
+    --stats-deleted: #d65f6c;
+    --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.5);
+    --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.6);
+    --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.65);
+
+    --lane-0: #3ad6f0;
+    --lane-1: #a98bff;
+    --lane-2: #f0b43a;
+    --lane-3: #5fe3a1;
+    --lane-4: #ff6fb1;
+    --lane-5: #6fb8ff;
+    --lane-6: #ff8f5a;
+    --lane-7: #e6e36a;
+    --lane-8: #2ec4b6;
+    --lane-9: #d59bff;
+
+    --term-bg: #05080c;
+    --term-fg: #c9dbe3;
+    --term-cursor: #3ad6f0;
+    --term-selection: rgba(58, 214, 240, 0.25);
+    --term-black: #1a2833;
+    --term-red: #ff7a86;
+    --term-green: #5fe3a1;
+    --term-yellow: #f0b43a;
+    --term-blue: #6fb8ff;
+    --term-magenta: #a98bff;
+    --term-cyan: #3ad6f0;
+    --term-white: #c9dbe3;
+    --term-bright-black: #4a6170;
+    --term-bright-red: #ff9aa4;
+    --term-bright-green: #8af0bd;
+    --term-bright-yellow: #f6cc73;
+    --term-bright-blue: #9ccfff;
+    --term-bright-magenta: #c7b3ff;
+    --term-bright-cyan: #7ce6f6;
+    --term-bright-white: #eef8fc;
+    color-scheme: dark;
+  }
+}

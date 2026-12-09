@@ -61,7 +61,7 @@ function cssVar(style: CSSStyleDeclaration, name: string): string | undefined {
   return v || undefined
 }
 
-/** xterm theme built from the --term-* tokens in theme.css (re-read on theme switch). */
+/** xterm theme built from the --term-* tokens of the theme (styles/theme.css, styles/themes/) (re-read on theme switch). */
 export function terminalTheme(): ITheme {
   const s = getComputedStyle(document.documentElement)
   const c = (n: string) => cssVar(s, `--term-${n}`)

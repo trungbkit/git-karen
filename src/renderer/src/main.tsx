@@ -6,8 +6,6 @@ import { ErrorBoundary } from './ui/ErrorBoundary'
 import { installTextInputDefaults } from './ui/textInputDefaults'
 import './styles/theme.css'
 import './styles/app.css'
-import './styles/macos.css'
-import './styles/hud.css'
 
 installTextInputDefaults()
 

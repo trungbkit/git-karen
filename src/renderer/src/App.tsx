@@ -71,8 +71,9 @@ export function App() {
     // 'system' follows the OS setting live: the media query fires when it changes
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      applyAppearance({ theme, accentColor, density, uiStyle, hudGlow, hudGrid, hudScanlines, hudMotion }, mq.matches, system)
-      syncWindowBackground()
+      void applyAppearance({ theme, accentColor, density, uiStyle, hudGlow, hudGrid, hudScanlines, hudMotion }, mq.matches, system).then(
+        (applied) => applied && syncWindowBackground()
+      )
     }
     apply()
     mq.addEventListener('change', apply)

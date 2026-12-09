@@ -1,0 +1,73 @@
+/* Nord theme: loaded on demand by ui/themeStyles.ts while it is the active theme. In the `themes` cascade layer
+   (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
+@layer themes {
+  /* Nord (nordtheme.com): polar night backgrounds, snow storm text, frost accent, aurora status colours. */
+  :root[data-theme='nord'] {
+    --bg-app: #2a303b;
+    --bg-toolbar: #323946;
+    --bg-panel: #2e3440;
+    --bg-panel-2: #353c4a;
+    --bg-panel-3: #3b4252;
+    --bg-input: rgba(0, 0, 0, 0.18);
+    --bg-hover: rgba(216, 222, 233, 0.06);
+    --bg-selected: rgba(136, 192, 208, 0.2);
+    --bg-selected-strong: rgba(136, 192, 208, 0.34);
+    --border: rgba(216, 222, 233, 0.09);
+    --border-strong: rgba(216, 222, 233, 0.18);
+    --overlay: rgba(20, 24, 31, 0.6);
+
+    --text: #e5e9f0;
+    --text-secondary: rgba(216, 222, 233, 0.66);
+    --text-disabled: rgba(216, 222, 233, 0.4);
+    --text-accent: #8fbcbb;
+    --text-inverse: #2e3440;
+
+    --accent: #88c0d0;
+    --on-accent: #2e3440;
+    --success: #a3be8c;
+    --warning: #ebcb8b;
+    --danger: #bf616a;
+    --info: #81a1c1;
+
+    --diff-add-bg: rgba(163, 190, 140, 0.14);
+    --diff-add-strong: rgba(163, 190, 140, 0.3);
+    --diff-del-bg: rgba(191, 97, 106, 0.16);
+    --diff-del-strong: rgba(191, 97, 106, 0.34);
+    --diff-meta-bg: rgba(129, 161, 193, 0.12);
+    --stats-added: #8aa676;
+    --stats-deleted: #b05a63;
+
+    --lane-0: #88c0d0;
+    --lane-1: #5e81ac;
+    --lane-2: #b48ead;
+    --lane-3: #bf616a;
+    --lane-4: #d08770;
+    --lane-5: #ebcb8b;
+    --lane-6: #a3be8c;
+    --lane-7: #8fbcbb;
+    --lane-8: #81a1c1;
+    --lane-9: #d8a6c8;
+
+    --term-bg: #2a303b;
+    --term-fg: #d8dee9;
+    --term-cursor: #88c0d0;
+    --term-selection: rgba(136, 192, 208, 0.3);
+    --term-black: #3b4252;
+    --term-red: #bf616a;
+    --term-green: #a3be8c;
+    --term-yellow: #ebcb8b;
+    --term-blue: #81a1c1;
+    --term-magenta: #b48ead;
+    --term-cyan: #88c0d0;
+    --term-white: #e5e9f0;
+    --term-bright-black: #4c566a;
+    --term-bright-red: #d06f79;
+    --term-bright-green: #b1d196;
+    --term-bright-yellow: #f0d399;
+    --term-bright-blue: #8cafd2;
+    --term-bright-magenta: #c895bf;
+    --term-bright-cyan: #93ccdc;
+    --term-bright-white: #eceff4;
+    color-scheme: dark;
+  }
+}

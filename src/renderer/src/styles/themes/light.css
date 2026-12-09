@@ -1,0 +1,62 @@
+/* Light theme: loaded on demand by ui/themeStyles.ts while it is the active theme. In the `themes` cascade layer
+   (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
+@layer themes {
+  :root[data-theme='light'] {
+    --bg-app: #f3f4f7;
+    --bg-toolbar: #e9ebf0;
+    --bg-panel: #ffffff;
+    --bg-panel-2: #f6f7f9;
+    --bg-panel-3: #eceef2;
+    --bg-input: rgba(0, 0, 0, 0.05);
+    --bg-hover: rgba(0, 0, 0, 0.04);
+    --bg-selected: rgba(46, 104, 230, 0.14);
+    --bg-selected-strong: rgba(46, 104, 230, 0.26);
+    --border: rgba(0, 0, 0, 0.09);
+    --border-strong: rgba(0, 0, 0, 0.18);
+    --overlay: rgba(20, 22, 28, 0.4);
+
+    --text: rgba(0, 0, 0, 0.86);
+    --text-secondary: rgba(0, 0, 0, 0.58);
+    --text-disabled: rgba(0, 0, 0, 0.36);
+    --text-accent: #2e68e6;
+    --text-inverse: #ffffff;
+
+    --accent: #2e68e6;
+    --success: #23914a;
+    --warning: #b8760f;
+    --danger: #c93a32;
+    --info: #1a8bb0;
+
+    --diff-add-bg: rgba(35, 145, 74, 0.1);
+    --diff-add-strong: rgba(35, 145, 74, 0.24);
+    --diff-del-bg: rgba(201, 58, 50, 0.1);
+    --diff-del-strong: rgba(201, 58, 50, 0.24);
+    --diff-meta-bg: rgba(46, 104, 230, 0.07);
+    --shadow-popover: 0 6px 20px rgb(0 0 0 / 0.14);
+    --shadow-menu: 0 10px 30px rgb(0 0 0 / 0.18);
+    --shadow-modal: 0 20px 60px rgb(0 0 0 / 0.25);
+    --stats-added: #4ea85a;
+    --stats-deleted: #d9534f;
+    --term-bg: #fbfbfc;
+    --term-fg: #2b2f36;
+    --term-cursor: #2e68e6;
+    --term-selection: rgba(46, 104, 230, 0.22);
+    --term-black: #2b2f36;
+    --term-red: #c93a32;
+    --term-green: #23864a;
+    --term-yellow: #a66a00;
+    --term-blue: #2e68e6;
+    --term-magenta: #9a3fc4;
+    --term-cyan: #0f8299;
+    --term-white: #8a8f98;
+    --term-bright-black: #5c6370;
+    --term-bright-red: #e0544b;
+    --term-bright-green: #2ea35b;
+    --term-bright-yellow: #c58a12;
+    --term-bright-blue: #4f86f7;
+    --term-bright-magenta: #b45ad8;
+    --term-bright-cyan: #1aa0b8;
+    --term-bright-white: #3a3f47;
+    color-scheme: light;
+  }
+}

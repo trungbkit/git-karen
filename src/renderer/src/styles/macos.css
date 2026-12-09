@@ -1,6 +1,6 @@
 /* macOS UI style (Preferences > UI customization > UI style), on <html data-ui-style="macos">.
    Restyles controls, menus, lists and the window chrome after native macOS apps. Shapes, sizes and effects only:
-   every colour comes from the active theme's tokens (theme.css), so the style works with all themes and with the
+   every colour comes from the active theme's tokens (theme.css, themes/), so the style works with all themes and with the
    island layout. CSS only: the window itself (titlebar, traffic lights) is unchanged, so the tab bar stays 38px
    (src-tauri/src/traffic_lights.rs centres the window buttons in it). */
 

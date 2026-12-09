@@ -1,6 +1,8 @@
 // Appearance preferences (theme, accent colour, density) turned into attributes and CSS variables on <html>.
-// Pure helpers apart from applyAppearance(); styles/theme.css holds the colours of each theme.
+// Pure helpers apart from applyAppearance(); styles/theme.css holds the dark theme's colours, styles/themes/ the others
+// (loaded on demand by ui/themeStyles.ts).
 import type { Preferences, SystemAppearance, ThemeName, UiStyle } from '@shared/types'
+import { loadAppearanceSheets } from './themeStyles'
 
 /** Light or dark: picks syntax highlighting colours and how a custom accent is shaded. */
 export type Scheme = 'dark' | 'light'
@@ -13,7 +15,7 @@ export const THEMES: { id: ThemeName; label: string; scheme: Scheme }[] = [
   { id: 'hud', label: 'HUD', scheme: 'dark' }
 ]
 
-/** UI styles: Karen's own look, controls, menus and lists after native macOS apps (styles/macos.css), or a HUD (styles/hud.css). */
+/** UI styles: Karen's own look, controls, menus and lists after native macOS apps (styles/macos.css), or a HUD (styles/hud.css); ui/themeStyles.ts loads the sheets. */
 export const UI_STYLES: { id: UiStyle; label: string; hint: string }[] = [
   { id: 'default', label: 'Karen', hint: "Karen's own rounded, quiet controls." },
   { id: 'macos', label: 'macOS', hint: 'Restyles controls, menus and lists after native macOS apps.' },
@@ -111,22 +113,31 @@ export function fontStack(family: string, builtIn: string): string {
   return name ? `"${name}", ${builtIn}` : builtIn
 }
 
+let applying = 0
+
 /**
  * Apply theme, accent, density and UI style to <html>, with the OS settings: `systemDark` (`prefers-color-scheme`),
  * and the accent colour and accessibility options of `system` (styles key on data-contrast and data-reduce-transparency).
+ * Loads the theme's and the style's stylesheets first, so the switch shows at once and code reading the tokens when
+ * data-theme changes (terminals, the window background) sees the new ones. Resolves to false when a later call
+ * overtook this one, which then applied nothing.
  */
-export function applyAppearance(
+export async function applyAppearance(
   prefs: Pick<Preferences, 'theme' | 'accentColor' | 'density' | 'uiStyle'> & Partial<HudPrefs>,
   systemDark: boolean,
   system?: SystemAppearance
-) {
-  const root = document.documentElement
+): Promise<boolean> {
+  const call = ++applying
   const theme = resolveTheme(prefs.theme, systemDark)
+  const uiStyle = resolveUiStyle(prefs.uiStyle)
+  await loadAppearanceSheets(theme, uiStyle)
+  if (call !== applying) return false
+  const root = document.documentElement
   const scheme = schemeOf(theme)
   root.dataset.theme = theme
   root.dataset.scheme = scheme
   root.dataset.density = prefs.density
-  root.dataset.uiStyle = resolveUiStyle(prefs.uiStyle)
+  root.dataset.uiStyle = uiStyle
   Object.assign(root.dataset, hudDataset(prefs))
   root.dataset.contrast = system?.increaseContrast ? 'more' : 'normal'
   root.dataset.reduceTransparency = String(Boolean(system?.reduceTransparency))
@@ -136,6 +147,7 @@ export function applyAppearance(
     if (vars[key]) root.style.setProperty(key, vars[key])
     else root.style.removeProperty(key)
   }
+  return true
 }
 
 /** The data-hud-* attributes styles/hud.css keys on; values a newer version saved fall back to the defaults. */

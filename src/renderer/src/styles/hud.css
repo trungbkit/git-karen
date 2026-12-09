@@ -2,7 +2,7 @@
    A quiet sci-fi heads-up display: square panels with cut corners, monospaced uppercase labels, hairlines tinted
    with the accent, corner brackets on what floats (menus, dialogs, the command palette) and a glow only on what is
    live (HEAD, focus, running work). Shapes, lines and effects only: every colour comes from the active theme's tokens
-   (theme.css), so the style works with all themes; the HUD theme is made for it.
+   (theme.css, themes/), so the style works with all themes; the HUD theme is made for it.
    Effects follow the HUD preferences, set by ui/appearance.ts as data-hud-glow (off/subtle/strong), data-hud-grid,
    data-hud-scanlines and data-hud-motion (true/false); motion also stops when the system asks to reduce it.
    Text holding names (branches, files, titles) is never uppercased: git names are case-sensitive. */

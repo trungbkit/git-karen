@@ -1,0 +1,75 @@
+/* Solarized Light theme: loaded on demand by ui/themeStyles.ts while it is the active theme. In the `themes` cascade layer
+   (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
+@layer themes {
+  /* Solarized Light (ethanschoonover.com/solarized): base3/base2 backgrounds, base00/base01 text. */
+  :root[data-theme='solarized'] {
+    --bg-app: #eee8d5;
+    --bg-toolbar: #e9e2cc;
+    --bg-panel: #fdf6e3;
+    --bg-panel-2: #f7f0dc;
+    --bg-panel-3: #eee8d5;
+    --bg-input: rgba(88, 110, 117, 0.07);
+    --bg-hover: rgba(88, 110, 117, 0.07);
+    --bg-selected: rgba(38, 139, 210, 0.15);
+    --bg-selected-strong: rgba(38, 139, 210, 0.27);
+    --border: rgba(88, 110, 117, 0.16);
+    --border-strong: rgba(88, 110, 117, 0.3);
+    --overlay: rgba(0, 43, 54, 0.35);
+
+    --text: #073642;
+    --text-secondary: #586e75;
+    --text-disabled: #93a1a1;
+    --text-accent: #268bd2;
+    --text-inverse: #fdf6e3;
+
+    --accent: #268bd2;
+    --success: #859900;
+    --warning: #b58900;
+    --danger: #dc322f;
+    --info: #2aa198;
+
+    --diff-add-bg: rgba(133, 153, 0, 0.12);
+    --diff-add-strong: rgba(133, 153, 0, 0.26);
+    --diff-del-bg: rgba(220, 50, 47, 0.1);
+    --diff-del-strong: rgba(220, 50, 47, 0.22);
+    --diff-meta-bg: rgba(38, 139, 210, 0.08);
+    --shadow-popover: 0 6px 20px rgb(0 43 54 / 0.14);
+    --shadow-menu: 0 10px 30px rgb(0 43 54 / 0.18);
+    --shadow-modal: 0 20px 60px rgb(0 43 54 / 0.25);
+    --stats-added: #859900;
+    --stats-deleted: #dc322f;
+
+    --lane-0: #2aa198;
+    --lane-1: #268bd2;
+    --lane-2: #6c71c4;
+    --lane-3: #d33682;
+    --lane-4: #dc322f;
+    --lane-5: #cb4b16;
+    --lane-6: #b58900;
+    --lane-7: #859900;
+    --lane-8: #1f7a8c;
+    --lane-9: #8a6fb5;
+
+    --term-bg: #fdf6e3;
+    --term-fg: #657b83;
+    --term-cursor: #268bd2;
+    --term-selection: rgba(38, 139, 210, 0.2);
+    --term-black: #073642;
+    --term-red: #dc322f;
+    --term-green: #859900;
+    --term-yellow: #b58900;
+    --term-blue: #268bd2;
+    --term-magenta: #d33682;
+    --term-cyan: #2aa198;
+    --term-white: #eee8d5;
+    --term-bright-black: #002b36;
+    --term-bright-red: #cb4b16;
+    --term-bright-green: #586e75;
+    --term-bright-yellow: #657b83;
+    --term-bright-blue: #839496;
+    --term-bright-magenta: #6c71c4;
+    --term-bright-cyan: #93a1a1;
+    --term-bright-white: #fdf6e3;
+    color-scheme: light;
+  }
+}
