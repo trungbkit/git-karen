@@ -110,6 +110,13 @@ export function Toolbar({ repo }: { repo: RepoTab }) {
             <Icon name="chevron-down" size={10} />
           </button>
         </div>
+        <ToolButton
+          icon="tree"
+          label="Files"
+          title={`Browse files (${shortcutFor(COMMANDS.showFiles) ?? ''})`}
+          active={repo.center.kind === 'files'}
+          onClick={() => dispatch(COMMANDS.showFiles)}
+        />
         <ToolButton icon="external" label="Editor" onClick={() => void window.app.openInEditor(repo.path)} />
       </div>
 
@@ -138,9 +145,11 @@ function ToolButton(p: {
   flip?: boolean
   /** This button started the operation that is running */
   running?: boolean
+  /** The view it opens is showing */
+  active?: boolean
 }) {
   return (
-    <button className={`tb-btn ${p.running ? 'running' : ''}`} disabled={p.disabled} title={p.title ?? p.label} onClick={p.onClick} onContextMenu={p.onContextMenu}>
+    <button className={`tb-btn ${p.running ? 'running' : ''} ${p.active ? 'active' : ''}`} aria-pressed={p.active} disabled={p.disabled} title={p.title ?? p.label} onClick={p.onClick} onContextMenu={p.onContextMenu}>
       <span className="tb-btn-icon">
         {p.running && <span className="busy-ring tb-ring" />}
         <Icon name={p.icon} size={17} style={p.flip ? { transform: 'scaleY(-1)' } : undefined} />

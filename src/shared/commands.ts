@@ -21,6 +21,7 @@ export const COMMANDS = {
   popStash: 'repo:popStash',
   undo: 'repo:undo',
   showReflog: 'view:reflog',
+  showFiles: 'view:files',
   compareWithDefault: 'view:compareWithDefault',
   stageAll: 'repo:stageAll',
   unstageAll: 'repo:unstageAll',

@@ -5,10 +5,11 @@ import { isSpecialTab, useStore, WELCOME_TAB } from './state/store'
 import { fetchAll, pull, pushCurrent, createBranchAt, stashChanges, popStash, currentBranch } from './actions/refActions'
 import { defaultBranch, openCompare } from './actions/compareActions'
 import { focusGraphFilter, moveGraphSelection } from './graph/nav'
-import { newSession, toggleTerminal } from './state/terminals'
+import { newSession, setTerminalShortcuts, toggleTerminal } from './state/terminals'
 import { undoLatest } from './actions/undo'
 import { startAgent, startAgentInWorktree } from './actions/agentActions'
 import { checkForUpdatesNow } from './state/updates'
+import { toggleExplorer } from './actions/explorerActions'
 
 export interface KeyBinding {
   /** e.g. "mod+shift+p"; mod = Cmd on macOS, Ctrl elsewhere */
@@ -21,6 +22,7 @@ export const KEYBINDINGS: KeyBinding[] = [
   { keys: 'mod+p', command: COMMANDS.toggleFuzzyFinder, description: 'Open command palette' },
   { keys: 'mod+shift+o', command: COMMANDS.fuzzyOpenRepo, description: 'Open a recent repository' },
   { keys: 'mod+shift+h', command: COMMANDS.fuzzyHistory, description: 'View file history' },
+  { keys: 'mod+e', command: COMMANDS.showFiles, description: 'Browse files (explorer)' },
   { keys: 'mod+f', command: COMMANDS.searchCommits, description: 'Search commits' },
   { keys: 'mod+b', command: COMMANDS.createBranch, description: 'Create branch' },
   { keys: 'mod+shift+b', command: COMMANDS.switchBranch, description: 'Switch branch' },
@@ -197,6 +199,8 @@ export function dispatch(command: string): void {
       return
     case COMMANDS.undo:
       return undoLatest()
+    case COMMANDS.showFiles:
+      return toggleExplorer()
     case COMMANDS.showReflog:
       return s.setCenter(repo.center.kind === 'reflog' ? { kind: 'graph' } : { kind: 'reflog' })
     case COMMANDS.cleanupBranches:
@@ -380,6 +384,8 @@ export function terminalCommand(e: KeyboardEvent): string | undefined {
   const command = keys ? commandFor(keys) : undefined
   return command && (TERMINAL_COMMANDS.has(command) || command.startsWith('tab:select')) ? command : undefined
 }
+
+setTerminalShortcuts(terminalCommand)
 
 export function useKeybindings() {
   useEffect(() => {

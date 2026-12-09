@@ -120,6 +120,8 @@
 .busy-strip-fill.indeterminate { width: 35%; animation: progress-slide 1.3s ease-in-out infinite; }
 .tb-btn.running, .tb-btn.running:disabled { opacity: 1; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); cursor: default; }
 .tb-btn.running .tb-btn-label { color: var(--accent); font-weight: 600; }
+.tb-btn.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tb-btn.active .tb-btn-label { color: var(--accent); }
 .tb-ring { inset: -3px; border-width: 1.5px; animation: kc-spin 0.8s linear infinite, busy-in 0.18s ease-out 0.2s both; }
 .tb-branch.running .tb-label { color: var(--accent); }
 .tb-branch.running .spinner { margin-right: 1px; }

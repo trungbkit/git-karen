@@ -81,6 +81,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&i("view:toggleFuzzyFinder", "Command Palette", "CmdOrCtrl+P")?)
         .item(&i("view:toggleFuzzyFinderOpenRepo", "Quick Open Repository", "CmdOrCtrl+Shift+O")?)
         .item(&i("view:toggleFuzzyFinderHistory", "File History", "CmdOrCtrl+Shift+H")?)
+        .item(&i("view:files", "Browse Files", "CmdOrCtrl+E")?)
         .separator()
         .item(&i("view:toggleLeftPanel", "Toggle Left Panel", "CmdOrCtrl+J")?)
         .item(&i("view:toggleDetailPanel", "Toggle Detail Panel", "CmdOrCtrl+K")?)

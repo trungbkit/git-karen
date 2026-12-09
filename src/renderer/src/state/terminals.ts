@@ -4,7 +4,6 @@ import { create } from 'zustand'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { terminalCommand } from '../keybindings'
 import { ActivityTracker, type Activity } from '../agents/activity'
 import { agentDef, LineTracker, type AgentId } from '../agents/agents'
 import { coalesce } from './coalesce'
@@ -58,6 +57,17 @@ export interface AgentHooks {
 }
 
 let hooks: AgentHooks | null = null
+
+/**
+ * The app shortcut a key typed in the terminal triggers (keybindings.ts registers it). Registered rather than imported:
+ * keybindings imports the agent actions, which register their hooks here, so importing it from here would run them
+ * before this module has finished loading.
+ */
+let appShortcut: (e: KeyboardEvent) => string | undefined = () => undefined
+
+export function setTerminalShortcuts(fn: (e: KeyboardEvent) => string | undefined) {
+  appShortcut = fn
+}
 
 export function setAgentHooks(h: AgentHooks) {
   hooks = h
@@ -296,7 +306,7 @@ export function newSession(repo: string, opts: SessionOptions = {}): string {
 
   // Keep app-level toggles and tab switching working while the terminal has focus.
   term.attachCustomKeyEventHandler(
-    (e) => !terminalCommand(e) && shiftEnter(e, (text) => term.input(text, true)) && session.accented.key(e)
+    (e) => !appShortcut(e) && shiftEnter(e, (text) => term.input(text, true)) && session.accented.key(e)
   )
   term.onData((data) => {
     if (session.ptyId) void writePty(session.ptyId, data)
@@ -450,4 +460,21 @@ export function setTerminalFontSize(size: number) {
     s.term.options.fontSize = size
     fitSession(key)
   }
+}
+
+/**
+ * Type `text` at the prompt of a coding agent of `repo` (the active session when it runs one, else the newest), show
+ * the panel and focus it. Returns false when no agent is running for the repo.
+ */
+export function typeIntoAgent(repo: string, text: string): boolean {
+  const st = useTerminals.getState()
+  const agents = st.sessions.filter((m) => m.repo === repo && m.agent && !m.exited)
+  const target = agents.find((m) => m.key === st.active[repo]) ?? agents[agents.length - 1]
+  const s = target && sessions.get(target.key)
+  if (!s) return false
+  setActiveSession(repo, s.meta.key)
+  useTerminals.setState({ visible: true })
+  s.term.input(text, true)
+  setTimeout(() => focusSession(s.meta.key), 0)
+  return true
 }

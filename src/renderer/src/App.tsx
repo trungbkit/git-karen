@@ -14,6 +14,7 @@ import { FileHistoryView } from './components/FileHistoryView'
 import { ReflogView } from './components/ReflogView'
 import { CompareView } from './components/CompareView'
 import { AiReportView } from './components/AiReportView'
+import { FileExplorer } from './components/FileExplorer'
 import { TerminalPanel } from './components/TerminalPanel'
 import { useTerminals } from './state/terminals'
 import { FuzzyFinder } from './components/FuzzyFinder'
@@ -138,6 +139,7 @@ export function App() {
                 {repo.center.kind === 'reflog' && <ReflogView repo={repo} />}
                 {repo.center.kind === 'compare' && <CompareView repo={repo} from={repo.center.from} to={repo.center.to} />}
                 {repo.center.kind === 'ai' && <AiReportView repo={repo} task={repo.center.task} />}
+                {repo.center.kind === 'files' && <FileExplorer repo={repo} path={repo.center.path} />}
               </ErrorBoundary>
               {showTerminal && (
                 <ErrorBoundary region="The terminal" resetKey={repo.path}>

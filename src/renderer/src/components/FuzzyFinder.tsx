@@ -36,6 +36,7 @@ const COMMAND_LABELS: { command: string; label: string; icon: IconName; needsRep
   { command: COMMANDS.splitCommit, label: 'Split changes into commits with AI…', icon: 'sparkle', needsRepo: true },
   { command: COMMANDS.createPullRequest, label: 'Create pull request…', icon: 'pull-request', needsRepo: true },
   { command: COMMANDS.searchCommits, label: 'Search commits', icon: 'search', needsRepo: true },
+  { command: COMMANDS.showFiles, label: 'Browse files', icon: 'tree', needsRepo: true },
   { command: COMMANDS.fuzzyHistory, label: 'View file history / blame', icon: 'history', needsRepo: true },
   { command: COMMANDS.undo, label: 'Undo last destructive action', icon: 'undo', needsRepo: true },
   { command: COMMANDS.showReflog, label: 'Recovery / reflog', icon: 'undo', needsRepo: true },

@@ -470,10 +470,11 @@ export function FileList(props: Props) {
   )
 }
 
-/** Common per-file context menu entries (history, blame, editor, folder, copy). */
+/** Common per-file context menu entries (view, history, blame, editor, folder, copy). */
 export function fileMenuItems(repo: RepoTab, path: string): MenuItem[] {
   const { setCenter } = useStore.getState()
   return [
+    { label: 'View file', onClick: () => setCenter({ kind: 'files', path }, repo.path) },
     { label: 'File history', onClick: () => setCenter({ kind: 'history', path, blame: false }, repo.path) },
     { label: 'File blame', onClick: () => setCenter({ kind: 'history', path, blame: true }, repo.path) },
     'separator',

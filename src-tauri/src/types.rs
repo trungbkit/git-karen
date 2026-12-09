@@ -252,6 +252,18 @@ pub struct ImageBlob {
     pub size: u64,
 }
 
+/// A working-copy file for the file explorer: text (up to a limit) or just its size when it is binary.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct RepoFile {
+    /// Bytes on disk
+    pub size: u64,
+    pub binary: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Only the start of the file is in `text`
+    pub truncated: bool,
+}
+
 #[derive(Deserialize, Clone, Debug)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum DiffTarget {

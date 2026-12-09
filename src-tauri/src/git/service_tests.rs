@@ -1471,3 +1471,25 @@ async fn a_cancelled_clone_leaves_no_folder_behind() {
     assert_eq!(res.unwrap_err(), CANCELLED);
     assert!(!Path::new(&dest).exists());
 }
+
+#[tokio::test]
+async fn lists_and_reads_working_copy_files() {
+    let (svc, _dir, repo) = setup().await;
+    write_file(&repo, ".gitignore", "build/\n");
+    commit_file(&repo, "src/main.rs", "fn main() {}\n", "init").await;
+    commit_file(&repo, "gone.txt", "bye\n", "add gone").await;
+    std::fs::remove_file(join(&repo, "gone.txt")).unwrap();
+    write_file(&repo, "notes/new.md", "# New\n");
+    write_file(&repo, "build/out.js", "ignored");
+    std::fs::write(join(&repo, "logo.bin"), [0x89, b'P', b'N', b'G', 0, 0, 1]).unwrap();
+
+    let files = svc.list_files(&repo).await.unwrap();
+    assert_eq!(files, vec![".gitignore", "logo.bin", "notes/new.md", "src/main.rs"]);
+
+    let text = svc.read_file(&repo, "src/main.rs").await.unwrap();
+    assert_eq!(text, RepoFile { size: 13, binary: false, text: Some("fn main() {}\n".into()), truncated: false });
+    let binary = svc.read_file(&repo, "logo.bin").await.unwrap();
+    assert!(binary.binary && binary.text.is_none() && binary.size == 7);
+    assert!(svc.read_file(&repo, "src").await.is_err());
+    assert!(svc.read_file(&repo, "../outside").await.is_err());
+}

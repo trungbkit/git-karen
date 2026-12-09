@@ -45,6 +45,8 @@ export type CenterView =
   /** Two revisions (branch names or shas) side by side: what `to` changes and adds compared to `from` */
   | { kind: 'compare'; from: string; to: string }
   | { kind: 'ai'; task: AiTask }
+  /** The working copy's files: a tree and the file `path` (text, Markdown or image) */
+  | { kind: 'files'; path?: string }
 
 export interface RepoTab {
   path: string

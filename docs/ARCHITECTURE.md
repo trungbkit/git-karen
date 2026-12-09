@@ -3,7 +3,7 @@
 Karen is a local-first desktop Git client. It talks to the system `git` and, optionally, to Git hosts and AI providers using the user's own tokens. It has no account, cloud sync, team features, licensing or telemetry.
 
 ## Scope
-**In scope:** commit graph, branches/tags/stashes/submodules/worktrees/Gitflow/LFS, staging by file, hunk and line, commit (templates, signing, amend), diff (split, word, image), three-way merge tool, interactive rebase, fetch/pull/push, file history and blame, undo of the last git action, command palette and keyboard shortcuts, embedded terminal, hosting integrations (PRs, CI status, issues; on GitHub also review, comments, merge and Actions logs) and AI commit messages through personal tokens.
+**In scope:** commit graph, branches/tags/stashes/submodules/worktrees/Gitflow/LFS, staging by file, hunk and line, commit (templates, signing, amend), diff (split, word, image), three-way merge tool, interactive rebase, fetch/pull/push, file history and blame, a read-only file explorer of the working copy (text, Markdown, images), undo of the last git action, command palette and keyboard shortcuts, embedded terminal, hosting integrations (PRs, CI status, issues; on GitHub also review, comments, merge and Actions logs) and AI commit messages through personal tokens.
 
 **Out of scope:** accounts, cloud workspaces, shared patches, team features, licence or trial gating and telemetry. The updater only downloads public GitHub releases; it sends nothing about the user.
 

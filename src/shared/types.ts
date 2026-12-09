@@ -211,6 +211,17 @@ export interface ImageBlob {
   size: number
 }
 
+/** A working-copy file for the file explorer: its text (up to 2 MB) or, for a binary file, only its size. */
+export interface RepoFile {
+  /** Bytes on disk */
+  size: number
+  binary: boolean
+  /** Absent for binary files */
+  text?: string
+  /** `text` holds only the start of the file */
+  truncated: boolean
+}
+
 export type DiffTarget =
   | { kind: 'working'; path: string; staged: boolean }
   /** `oldPath` (where a renamed file came from) makes the diff show the rename */
@@ -725,6 +736,10 @@ export interface GitApi {
   fileHistory(repo: string, path: string, limit?: number): Promise<FileHistoryCommit[]>
   /** The file's bytes in the working copy (`rev` null), the index (`rev` '') or a revision; null when absent there */
   imageBlob(repo: string, rev: string | null, path: string): Promise<ImageBlob | null>
+  /** Files of the working copy: tracked ones still on disk and untracked ones that are not ignored, sorted */
+  listFiles(repo: string): Promise<string[]>
+  /** A working-copy file for viewing (refuses paths that lead outside the repository) */
+  readFile(repo: string, path: string): Promise<RepoFile>
   searchCommits(repo: string, query: string, limit?: number): Promise<Commit[]>
   /** Shas of graph commits (newest first) matching the path / content filters */
   searchLog(repo: string, opts: SearchLogOptions): Promise<string[]>
