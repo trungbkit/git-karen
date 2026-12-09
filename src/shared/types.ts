@@ -432,8 +432,16 @@ export interface Preferences {
   /** Row heights of the graph, file lists and left panel (CSS `--row-h`) */
   density: 'comfortable' | 'compact'
   islandLayout: boolean
-  /** Look of controls, menus and lists: Karen's own, or after native macOS apps (works with any theme) */
+  /** Look of controls, menus and lists: Karen's own, after native macOS apps, or a HUD (works with any theme) */
   uiStyle: UiStyle
+  /** HUD style only: glow on live states (HEAD, focus, running work) */
+  hudGlow: 'off' | 'subtle' | 'strong'
+  /** HUD style only: a faint grid behind the graph and panels */
+  hudGrid: boolean
+  /** HUD style only: faint horizontal scanlines over the window */
+  hudScanlines: boolean
+  /** HUD style only: pulses and sweeps (always off when the system asks to reduce motion) */
+  hudMotion: boolean
   autoFetchMinutes: number
   defaultBranchName: string
   /** Commits in the graph's first page, and in each page loaded when scrolling to its end */
@@ -503,9 +511,9 @@ export interface Preferences {
   autoUpdate: boolean
 }
 
-export type ThemeName = 'dark' | 'light' | 'nord' | 'solarized'
+export type ThemeName = 'dark' | 'light' | 'nord' | 'solarized' | 'hud'
 
-export type UiStyle = 'default' | 'macos'
+export type UiStyle = 'default' | 'macos' | 'hud'
 
 /** Preferences a graph view preset captures. */
 export const GRAPH_VIEW_KEYS = [
@@ -535,6 +543,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   density: 'comfortable',
   islandLayout: false,
   uiStyle: 'default',
+  hudGlow: 'subtle',
+  hudGrid: true,
+  hudScanlines: false,
+  hudMotion: true,
   autoFetchMinutes: 1,
   defaultBranchName: 'main',
   commitLimit: 2000,

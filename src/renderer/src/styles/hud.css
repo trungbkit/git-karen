@@ -1,0 +1,272 @@
+/* HUD UI style (Preferences > Appearance > UI style), on <html data-ui-style="hud">.
+   A quiet sci-fi heads-up display: square panels with cut corners, monospaced uppercase labels, hairlines tinted
+   with the accent, corner brackets on what floats (menus, dialogs, the command palette) and a glow only on what is
+   live (HEAD, focus, running work). Shapes, lines and effects only: every colour comes from the active theme's tokens
+   (theme.css), so the style works with all themes; the HUD theme is made for it.
+   Effects follow the HUD preferences, set by ui/appearance.ts as data-hud-glow (off/subtle/strong), data-hud-grid,
+   data-hud-scanlines and data-hud-motion (true/false); motion also stops when the system asks to reduce it.
+   Text holding names (branches, files, titles) is never uppercased: git names are case-sensitive. */
+
+/* tokens */
+:root[data-ui-style='hud'] {
+  --radius: 0px;
+  --hud-cut: 6px;
+  --hud-cut-sm: 3px;
+  --hud-line: color-mix(in srgb, var(--accent) 24%, transparent);
+  --hud-line-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --hud-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --hud-glow: 6px;
+  --hud-glow-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  --hud-grid-color: color-mix(in srgb, var(--accent) 4%, transparent);
+  --hud-label-spacing: 0.12em;
+  /* tab bar and status bar sit a shade darker than the app, framing it */
+  --hud-chrome-bg: color-mix(in srgb, var(--bg-app), black 25%);
+  /* translucent "glass" for floating surfaces: menus, popovers, the command palette, toasts */
+  --hud-glass: color-mix(in srgb, var(--bg-panel-3) 76%, transparent);
+  --hud-glass-filter: blur(18px) saturate(160%);
+  /* the selected commit: an accent wash fading to the right */
+  --hud-selected-wash: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 7%, transparent) 60%, color-mix(in srgb, var(--accent) 10%, transparent));
+  --focus-ring: 0 0 0 1px var(--accent), 0 0 var(--hud-glow) var(--hud-glow-color);
+  --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.5);
+  /* corner brackets: four L-shaped marks drawn as background images over the element's own background colour */
+  --hud-br-color: color-mix(in srgb, var(--accent) 75%, transparent);
+  --hud-br: linear-gradient(var(--hud-br-color), var(--hud-br-color)), linear-gradient(var(--hud-br-color), var(--hud-br-color)),
+    linear-gradient(var(--hud-br-color), var(--hud-br-color)), linear-gradient(var(--hud-br-color), var(--hud-br-color)),
+    linear-gradient(var(--hud-br-color), var(--hud-br-color)), linear-gradient(var(--hud-br-color), var(--hud-br-color)),
+    linear-gradient(var(--hud-br-color), var(--hud-br-color)), linear-gradient(var(--hud-br-color), var(--hud-br-color));
+  --hud-br-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px;
+  --hud-br-pos: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  /* cut top-left and bottom-right corners */
+  --hud-chamfer: polygon(var(--hud-cut) 0, 100% 0, 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, 0 100%, 0 var(--hud-cut));
+  --hud-chamfer-sm: polygon(var(--hud-cut-sm) 0, 100% 0, 100% calc(100% - var(--hud-cut-sm)), calc(100% - var(--hud-cut-sm)) 100%, 0 100%, 0 var(--hud-cut-sm));
+}
+:root[data-ui-style='hud'][data-hud-glow='off'] { --hud-glow: 0px; }
+:root[data-ui-style='hud'][data-hud-glow='strong'] { --hud-glow: 14px; --hud-glow-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+/* on light themes a glow reads as a smudge: keep it faint, and the grid a touch stronger to show at all */
+:root[data-ui-style='hud'][data-scheme='light'] {
+  --hud-glow-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  --hud-grid-color: color-mix(in srgb, var(--accent) 7%, transparent);
+  --hud-chrome-bg: var(--bg-app);
+  --shadow-menu: 0 10px 30px rgb(0 0 0 / 0.18);
+}
+
+/* scrollbars: a thin square thumb on no track (plain tokens: a color-mix() thumb did not paint in WKWebView) */
+:root[data-ui-style='hud'] ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+:root[data-ui-style='hud'] ::-webkit-scrollbar-track, :root[data-ui-style='hud'] ::-webkit-scrollbar-corner { background: transparent; }
+:root[data-ui-style='hud'] ::-webkit-scrollbar-thumb { background-color: var(--border-strong); background-clip: padding-box; border: 2px solid transparent; border-radius: 0; min-height: 28px; }
+:root[data-ui-style='hud'] ::-webkit-scrollbar-thumb:hover { background-color: var(--accent); border-width: 3px; }
+
+/* keyboard focus: a hairline in the accent with the glow; inside the element where corners are cut (clip-path would
+   hide an outline drawn outside) */
+:root[data-ui-style='hud'] :focus-visible:not(input, textarea, select) { outline-width: 1px; }
+:root[data-ui-style='hud'] :is(.btn, .layout-option, .accent-swatch):focus-visible { outline-offset: -3px; }
+
+/* labels: monospaced, uppercase, tracked. Only fixed words (sections, columns, toolbar captions), never names. */
+:root[data-ui-style='hud'] :is(.lp-section-header, .section-head, .graph-header, .tb-label, .tb-btn-label, .home-heading, .lp-pr-group, .cmp-section-head, .merge-pane-head, .kb-table .kb-section) {
+  font-family: var(--font-mono); font-weight: 500; text-transform: uppercase; letter-spacing: var(--hud-label-spacing);
+}
+:root[data-ui-style='hud'] :is(.lp-section-header, .section-head, .graph-header) { font-size: 10.5px; }
+:root[data-ui-style='hud'] .section-head .count, :root[data-ui-style='hud'] .gh-count { color: color-mix(in srgb, var(--accent) 70%, var(--text-secondary)); }
+:root[data-ui-style='hud'] .gh-filter { font-family: var(--font-ui); }
+
+/* push buttons */
+:root[data-ui-style='hud'] .btn { border-radius: 0; border-color: var(--hud-line); background: transparent; clip-path: var(--hud-chamfer); }
+:root[data-ui-style='hud'] .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--hud-tint); }
+:root[data-ui-style='hud'] .btn:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* the primary button cuts its corners with its background instead of clip-path, so its glow (a box-shadow) shows */
+:root[data-ui-style='hud'] .btn.primary, :root[data-ui-style='hud'] .btn.primary:hover:not(:disabled) {
+  clip-path: none; border-color: transparent; color: var(--on-accent); font-weight: 600;
+  background: linear-gradient(135deg, transparent 4px, var(--accent) 0, var(--accent) calc(100% - 4px), transparent 0);
+}
+:root[data-ui-style='hud'] .btn.primary:hover:not(:disabled) { filter: brightness(1.12); }
+:root[data-ui-style='hud'] .btn.danger { background: transparent; border-color: color-mix(in srgb, var(--danger) 60%, transparent); color: var(--danger); }
+:root[data-ui-style='hud'] .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: var(--danger); }
+:root[data-ui-style='hud'] .btn.success { background: transparent; border-color: color-mix(in srgb, var(--success) 60%, transparent); color: var(--success); }
+:root[data-ui-style='hud'] .btn.success:hover:not(:disabled) { background: color-mix(in srgb, var(--success) 14%, transparent); }
+:root[data-ui-style='hud'] .btn.ghost { border-color: transparent; background: transparent; }
+:root[data-ui-style='hud'] .btn.ghost:hover:not(:disabled) { border-color: transparent; background: var(--hud-tint); }
+:root[data-ui-style='hud'] .btn.danger-ghost { border-color: transparent; }
+:root[data-ui-style='hud'] .icon-btn, :root[data-ui-style='hud'] .tab-close, :root[data-ui-style='hud'] .tab-new, :root[data-ui-style='hud'] .sb-link { border-radius: 0; }
+:root[data-ui-style='hud'] .icon-btn:hover:not(:disabled), :root[data-ui-style='hud'] .tab-new:hover { background: var(--hud-tint); color: var(--text); }
+:root[data-ui-style='hud'] :is(.icon-btn.on, .icon-btn.active) { background: var(--hud-tint); box-shadow: inset 0 -1px 0 var(--accent); }
+
+/* text fields and choices */
+:root[data-ui-style='hud'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea, select) { border-radius: 0; border-color: var(--hud-line); }
+:root[data-ui-style='hud'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea, select):focus { border-color: var(--accent); }
+:root[data-ui-style='hud'] :is(.lp-filter, .wl-filter, .gh-filter, .fuzzy-input) input:focus { box-shadow: none; }
+:root[data-ui-style='hud'] :is(.lp-filter, .gh-filter) { border-radius: 0; border-color: var(--hud-line); clip-path: var(--hud-chamfer-sm); }
+:root[data-ui-style='hud'] :is(.lp-filter, .gh-filter):focus-within { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--bg-input)); }
+:root[data-ui-style='hud'] :is(input[type='checkbox'], input[type='radio'], input[type='range']) { accent-color: var(--accent); }
+:root[data-ui-style='hud'] .seg { border-radius: 0; border-color: var(--hud-line); }
+:root[data-ui-style='hud'] .seg button { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
+:root[data-ui-style='hud'] .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); box-shadow: inset 0 -1px 0 var(--accent); }
+:root[data-ui-style='hud'] .layout-option { border-radius: 0; clip-path: var(--hud-chamfer); }
+:root[data-ui-style='hud'] .layout-option.selected { box-shadow: none; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+:root[data-ui-style='hud'] .layout-preview { border-radius: 0; }
+:root[data-ui-style='hud'] .accent-swatch { border-radius: 0; clip-path: var(--hud-chamfer-sm); }
+:root[data-ui-style='hud'] .accent-swatch.on { border-color: transparent; box-shadow: inset 0 0 0 2px var(--text); }
+
+/* tab bar: square tabs, the active one marked by an accent line on top */
+:root[data-ui-style='hud'] .tabs-bar { background: var(--hud-chrome-bg); border-bottom-color: var(--hud-line-soft); }
+:root[data-ui-style='hud'] .tab { border-radius: 0; }
+:root[data-ui-style='hud'] .tab.active { border-color: var(--hud-line-soft); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, var(--bg-toolbar)), var(--bg-toolbar) 70%); }
+:root[data-ui-style='hud'] .tab.active::before {
+  content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 2px; pointer-events: none;
+  background: var(--accent); box-shadow: 0 0 var(--hud-glow) var(--hud-glow-color);
+}
+
+/* toolbar */
+/* toolbar: a faint accent haze from the top, and a hairline that brightens toward the middle like a scanner beam */
+:root[data-ui-style='hud'] .toolbar {
+  border-bottom-color: var(--hud-line-soft);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--bg-toolbar)), var(--bg-toolbar));
+}
+:root[data-ui-style='hud'] .toolbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 55%, transparent) 50%, transparent);
+}
+/* the current branch framed by corner brackets, like a target lock */
+:root[data-ui-style='hud'] .tb-branch { background-image: var(--hud-br); background-size: var(--hud-br-size); background-position: var(--hud-br-pos); background-repeat: no-repeat; }
+:root[data-ui-style='hud'] .tb-btn, :root[data-ui-style='hud'] .tb-branch, :root[data-ui-style='hud'] .tb-caret { border-radius: 0; }
+/* toolbar buttons cut corners with their background: clip-path would hide the busy ring drawn just outside them */
+:root[data-ui-style='hud'] .tb-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, transparent 5px, var(--hud-tint) 0, var(--hud-tint) calc(100% - 5px), transparent 0);
+}
+:root[data-ui-style='hud'] .tb-btn.running, :root[data-ui-style='hud'] .tb-btn.running:disabled {
+  background: linear-gradient(135deg, transparent 5px, color-mix(in srgb, var(--accent) 12%, transparent) 0, color-mix(in srgb, var(--accent) 12%, transparent) calc(100% - 5px), transparent 0);
+}
+:root[data-ui-style='hud'] .tb-caret:hover:not(:disabled) { background: var(--hud-tint); }
+:root[data-ui-style='hud'] .tb-branch:hover { background-color: var(--hud-tint); }
+:root[data-ui-style='hud'] .tb-btn-label { font-size: 9.5px; }
+:root[data-ui-style='hud'] .tb-label { font-size: 9.5px; }
+:root[data-ui-style='hud'] .busy-pill { border-radius: 0; clip-path: var(--hud-chamfer); }
+:root[data-ui-style='hud'] .busy-strip-fill, :root[data-ui-style='hud'] .tab-busy-line::after { box-shadow: 0 0 var(--hud-glow) var(--accent); }
+
+/* status bar: monospaced, values keep their case */
+:root[data-ui-style='hud'] .status-bar { font-family: var(--font-mono); font-size: 11px; background: var(--hud-chrome-bg); border-top-color: var(--hud-line-soft); }
+
+/* panels and lists */
+:root[data-ui-style='hud'] :is(.panel-left, .panel-right) { border-color: var(--hud-line-soft); }
+:root[data-ui-style='hud'] .lp-section-header { color: var(--text-secondary); }
+:root[data-ui-style='hud'] .lp-row { border-radius: 0; }
+:root[data-ui-style='hud'] .lp-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+:root[data-ui-style='hud'] .lp-row.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+:root[data-ui-style='hud'] .section-head { border-bottom-color: var(--hud-line-soft); }
+/* panel headings start with a small glowing diamond */
+:root[data-ui-style='hud'] :is(.section-head, .cd-bar)::before {
+  content: ''; flex: none; width: 5px; height: 5px; margin-right: 2px; transform: rotate(45deg);
+  background: var(--accent); box-shadow: 0 0 var(--hud-glow) var(--hud-glow-color);
+}
+:root[data-ui-style='hud'] .cd-bar { border-bottom-color: var(--hud-line-soft); }
+/* counts read as instrument readouts: [12] in the accent */
+:root[data-ui-style='hud'] .lp-count { font-family: var(--font-mono); font-size: 10.5px; color: color-mix(in srgb, var(--accent) 75%, var(--text-secondary)); }
+:root[data-ui-style='hud'] .lp-count:not(:empty)::before { content: '['; opacity: 0.6; }
+:root[data-ui-style='hud'] .lp-count:not(:empty)::after { content: ']'; opacity: 0.6; }
+:root[data-ui-style='hud'] .lp-badge { border-radius: 0; font-family: var(--font-mono); }
+/* commit details: the message in a bracketed, faintly lit frame; the SHA as a readout */
+:root[data-ui-style='hud'] .cd-message {
+  border-radius: 0; border-color: var(--hud-line-soft); background-color: color-mix(in srgb, var(--accent) 4%, var(--bg-input));
+  background-image: var(--hud-br); background-size: var(--hud-br-size); background-position: var(--hud-br-pos); background-repeat: no-repeat;
+}
+:root[data-ui-style='hud'] .cd-sha { border-radius: 0; color: var(--text-accent); letter-spacing: 0.04em; }
+:root[data-ui-style='hud'] .avatar { box-shadow: 0 0 0 2px var(--bg-panel-2), 0 0 0 3px var(--hud-line); }
+:root[data-ui-style='hud'] .file-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
+:root[data-ui-style='hud'] .graph-header, :root[data-ui-style='hud'] .gh-actions { border-bottom-color: var(--hud-line-soft); }
+:root[data-ui-style='hud'] :is(.gh-cell + .gh-cell, .gh-settings) { border-left-color: var(--hud-line-soft); }
+:root[data-ui-style='hud'] .fuzzy-item, :root[data-ui-style='hud'] .ctx-item { border-radius: 0; }
+
+/* graph: square ref labels outlined in their lane colour, HEAD's glowing; the selected row marked on its left edge */
+:root[data-ui-style='hud'] .graph { --g-hover-row: color-mix(in srgb, var(--accent) 6%, transparent); --g-selected-row: var(--hud-selected-wash); }
+:root[data-ui-style='hud'] .g-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
+:root[data-ui-style='hud'] .g-ref {
+  border-radius: 0; font-family: var(--font-mono); font-size: 11px;
+  background: color-mix(in srgb, var(--lane) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lane) 55%, transparent);
+}
+:root[data-ui-style='hud'] .g-ref:hover { background: color-mix(in srgb, var(--lane) 24%, transparent); }
+:root[data-ui-style='hud'] .g-ref.is-active { background: color-mix(in srgb, var(--lane) 26%, transparent); box-shadow: inset 0 0 0 1px var(--lane); }
+/* commit nodes ringed like a reticle: a gap in the panel colour, then a thin ring in the lane colour */
+:root[data-ui-style='hud'] .g-node-commit { box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3px color-mix(in srgb, var(--lane) 35%, transparent); }
+:root[data-ui-style='hud'] .g-row.selected .g-node-commit { box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3px var(--lane), 0 0 var(--hud-glow) 2px color-mix(in srgb, var(--lane) 50%, transparent); }
+/* the commit colour strip behind each row reads as a stack of boxes on a dark ground: shown only under the pointer
+   and on the selected commit, where it joins the node to the accent wash */
+:root[data-ui-style='hud'] .g-lanes > rect { fill-opacity: 0; transition: fill-opacity 0.15s; }
+:root[data-ui-style='hud'] .g-row:hover .g-lanes > rect { fill-opacity: 0.12; }
+:root[data-ui-style='hud'] .g-row.selected .g-lanes > rect { fill-opacity: 0.3; }
+:root[data-ui-style='hud'] .g-wip-label { letter-spacing: 0.04em; }
+:root[data-ui-style='hud'] :is(.ref-card-chip, .gh-reset) { border-radius: 0; }
+
+/* floating surfaces: square, a hairline in the accent and corner brackets */
+:root[data-ui-style='hud'] :is(.ctx-menu, .modal, .fuzzy, .ci-card, .coauthor-picker, .g-ref-popover, .ref-card, .gh-suggest) {
+  border-radius: 0; border-color: var(--hud-line);
+  background-image: var(--hud-br); background-size: var(--hud-br-size); background-position: var(--hud-br-pos); background-repeat: no-repeat;
+}
+/* glass: popovers, the palette and toasts blur what is behind them. The context menu carries it on a ::before
+   layer: a backdrop-filter would make the menu the containing block of its fixed-position submenus (see macos.css).
+   Dialogs stay opaque for the same reason (they hold fixed-position pickers). */
+:root[data-ui-style='hud'] :is(.fuzzy, .ci-card, .coauthor-picker, .g-ref-popover, .ref-card, .gh-suggest, .toast) {
+  background-color: var(--hud-glass); -webkit-backdrop-filter: var(--hud-glass-filter); backdrop-filter: var(--hud-glass-filter);
+}
+:root[data-ui-style='hud'] .ctx-menu { background-color: transparent; }
+:root[data-ui-style='hud'] .ctx-menu::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--hud-glass); -webkit-backdrop-filter: var(--hud-glass-filter); backdrop-filter: var(--hud-glass-filter);
+}
+:root[data-ui-style='hud'] .modal { box-shadow: var(--shadow-modal), 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent), 0 0 48px -12px color-mix(in srgb, var(--accent) 25%, transparent); }
+:root[data-ui-style='hud'] .modal-header { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.04em; }
+:root[data-ui-style='hud'] .ctx-item:hover, :root[data-ui-style='hud'] .ctx-item:focus { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+:root[data-ui-style='hud'] .ctx-item.danger:hover, :root[data-ui-style='hud'] .ctx-item.danger:focus { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); box-shadow: inset 2px 0 0 var(--danger); }
+:root[data-ui-style='hud'] .ctx-sep { background: var(--hud-line-soft); }
+:root[data-ui-style='hud'] .modal-header, :root[data-ui-style='hud'] .modal-footer { border-color: var(--hud-line-soft); }
+:root[data-ui-style='hud'] .fuzzy-item.active { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+:root[data-ui-style='hud'] .fuzzy-input { border-bottom-color: var(--hud-line-soft); }
+
+/* toasts: a hairline frame and cut corners; the outcome colours the title instead of a thick left edge */
+:root[data-ui-style='hud'] .toast { border-radius: 0; border: 1px solid var(--hud-line); clip-path: var(--hud-chamfer); }
+:root[data-ui-style='hud'] .toast.success { border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+:root[data-ui-style='hud'] .toast.error { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+:root[data-ui-style='hud'] .toast.success .toast-title { color: var(--success); }
+:root[data-ui-style='hud'] .toast.error .toast-title { color: var(--danger); }
+
+/* glow on what is live: the primary action and focused fields */
+:root[data-ui-style='hud'] .btn.primary:not(:disabled) { box-shadow: 0 0 var(--hud-glow) var(--hud-glow-color); }
+:root[data-ui-style='hud'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea):focus { box-shadow: 0 0 var(--hud-glow) var(--hud-glow-color); }
+
+/* grid ground behind the graph, the left panel and the welcome screen */
+:root[data-ui-style='hud'][data-hud-grid='true'] :is(.graph-scroll, .lp-scroll, .rp-scroll, .welcome) {
+  background-image: linear-gradient(var(--hud-grid-color) 1px, transparent 1px), linear-gradient(90deg, var(--hud-grid-color) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* scanlines over the whole window, under nothing interactive */
+:root[data-ui-style='hud'][data-hud-scanlines='true'] body::after {
+  content: ''; position: fixed; inset: 0; z-index: 10000; pointer-events: none;
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--text) 2.5%, transparent) 0 1px, transparent 1px 3px);
+}
+
+/* motion: a slow light sweep across the selected commit, and HEAD's label breathing */
+@keyframes hud-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@keyframes hud-breathe { 0%, 100% { box-shadow: inset 0 0 0 1px var(--lane), 0 0 0 0 transparent; } 50% { box-shadow: inset 0 0 0 1px var(--lane), 0 0 var(--hud-glow) 0 color-mix(in srgb, var(--lane) 55%, transparent); } }
+:root[data-ui-style='hud'][data-hud-motion='true'] .g-row.selected::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 10%, transparent), transparent) no-repeat;
+  background-size: 22% 100%; animation: hud-sweep 4s linear infinite;
+}
+:root[data-ui-style='hud'][data-hud-motion='true'] .g-ref.is-active { animation: hud-breathe 2.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui-style='hud'] .g-row.selected::after { display: none; }
+  :root[data-ui-style='hud'] .g-ref.is-active { animation: none; }
+}
+
+/* Accessibility > Increase contrast: solid lines instead of tinted ones, no scanlines */
+:root[data-ui-style='hud'][data-contrast='more'] {
+  --hud-line: var(--border-strong);
+  --hud-line-soft: var(--border);
+  --hud-br-color: var(--text);
+}
+:root[data-ui-style='hud'][data-contrast='more'] body::after { display: none; }
+
+/* Accessibility > Reduce transparency: opaque floating surfaces, no blur */
+:root[data-ui-style='hud'][data-reduce-transparency='true'] {
+  --hud-glass: var(--bg-panel-3);
+  --hud-glass-filter: none;
+}

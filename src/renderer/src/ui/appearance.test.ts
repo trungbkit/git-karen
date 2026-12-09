@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accentVars, fontStack, parseHex, resolveAccent, resolveTheme, resolveUiStyle, rowHeight, schemeOf, SYSTEM_ACCENT, textOn } from './appearance'
+import { accentVars, fontStack, hudDataset, parseHex, resolveAccent, resolveTheme, resolveUiStyle, rowHeight, schemeOf, SYSTEM_ACCENT, textOn } from './appearance'
 
 describe('themes', () => {
   it('follows the system setting for "system" and keeps a chosen theme', () => {
@@ -7,12 +7,13 @@ describe('themes', () => {
     expect(resolveTheme('system', false)).toBe('light')
     expect(resolveTheme('nord', false)).toBe('nord')
     expect(resolveTheme('solarized', true)).toBe('solarized')
+    expect(resolveTheme('hud', false)).toBe('hud')
     // a value saved by a newer version falls back to dark
     expect(resolveTheme('unknown' as never, true)).toBe('dark')
   })
 
   it('knows which themes are light', () => {
-    expect([schemeOf('dark'), schemeOf('light'), schemeOf('nord'), schemeOf('solarized')]).toEqual(['dark', 'light', 'dark', 'light'])
+    expect([schemeOf('dark'), schemeOf('light'), schemeOf('nord'), schemeOf('solarized'), schemeOf('hud')]).toEqual(['dark', 'light', 'dark', 'light', 'dark'])
   })
 })
 
@@ -66,9 +67,23 @@ describe('fontStack', () => {
 describe('ui style', () => {
   it('keeps a known style and falls back to the default', () => {
     expect(resolveUiStyle('macos')).toBe('macos')
+    expect(resolveUiStyle('hud')).toBe('hud')
     expect(resolveUiStyle('default')).toBe('default')
     expect(resolveUiStyle(undefined)).toBe('default')
     expect(resolveUiStyle('windows' as never)).toBe('default')
+  })
+})
+
+describe('hud effects', () => {
+  it('turns the HUD preferences into data attributes, defaults for missing or unknown values', () => {
+    expect(hudDataset({ hudGlow: 'strong', hudGrid: false, hudScanlines: true, hudMotion: false })).toEqual({
+      hudGlow: 'strong',
+      hudGrid: 'false',
+      hudScanlines: 'true',
+      hudMotion: 'false'
+    })
+    expect(hudDataset({})).toEqual({ hudGlow: 'subtle', hudGrid: 'true', hudScanlines: 'false', hudMotion: 'true' })
+    expect(hudDataset({ hudGlow: 'blinding' as never }).hudGlow).toBe('subtle')
   })
 })
 

@@ -9,14 +9,21 @@ export const THEMES: { id: ThemeName; label: string; scheme: Scheme }[] = [
   { id: 'dark', label: 'Dark', scheme: 'dark' },
   { id: 'light', label: 'Light', scheme: 'light' },
   { id: 'nord', label: 'Nord', scheme: 'dark' },
-  { id: 'solarized', label: 'Solarized Light', scheme: 'light' }
+  { id: 'solarized', label: 'Solarized Light', scheme: 'light' },
+  { id: 'hud', label: 'HUD', scheme: 'dark' }
 ]
 
-/** UI styles: Karen's own look, or controls, menus and lists after native macOS apps (styles/macos.css). */
-export const UI_STYLES: { id: UiStyle; label: string }[] = [
-  { id: 'default', label: 'Karen' },
-  { id: 'macos', label: 'macOS' }
+/** UI styles: Karen's own look, controls, menus and lists after native macOS apps (styles/macos.css), or a HUD (styles/hud.css). */
+export const UI_STYLES: { id: UiStyle; label: string; hint: string }[] = [
+  { id: 'default', label: 'Karen', hint: "Karen's own rounded, quiet controls." },
+  { id: 'macos', label: 'macOS', hint: 'Restyles controls, menus and lists after native macOS apps.' },
+  { id: 'hud', label: 'HUD', hint: 'Cut corners, monospaced labels, thin lines and a glow on what is live. Pairs best with the HUD theme.' }
 ]
+
+/** The HUD style's effect preferences. */
+export type HudPrefs = Pick<Preferences, 'hudGlow' | 'hudGrid' | 'hudScanlines' | 'hudMotion'>
+
+const HUD_GLOWS: Preferences['hudGlow'][] = ['off', 'subtle', 'strong']
 
 /** The UI style shown: a value saved by a newer version falls back to the default. */
 export function resolveUiStyle(style: Preferences['uiStyle'] | undefined): UiStyle {
@@ -109,7 +116,7 @@ export function fontStack(family: string, builtIn: string): string {
  * and the accent colour and accessibility options of `system` (styles key on data-contrast and data-reduce-transparency).
  */
 export function applyAppearance(
-  prefs: Pick<Preferences, 'theme' | 'accentColor' | 'density' | 'uiStyle'>,
+  prefs: Pick<Preferences, 'theme' | 'accentColor' | 'density' | 'uiStyle'> & Partial<HudPrefs>,
   systemDark: boolean,
   system?: SystemAppearance
 ) {
@@ -120,6 +127,7 @@ export function applyAppearance(
   root.dataset.scheme = scheme
   root.dataset.density = prefs.density
   root.dataset.uiStyle = resolveUiStyle(prefs.uiStyle)
+  Object.assign(root.dataset, hudDataset(prefs))
   root.dataset.contrast = system?.increaseContrast ? 'more' : 'normal'
   root.dataset.reduceTransparency = String(Boolean(system?.reduceTransparency))
   root.style.setProperty('--row-h', `${rowHeight(prefs.density)}px`)
@@ -127,6 +135,16 @@ export function applyAppearance(
   for (const key of ACCENT_KEYS) {
     if (vars[key]) root.style.setProperty(key, vars[key])
     else root.style.removeProperty(key)
+  }
+}
+
+/** The data-hud-* attributes styles/hud.css keys on; values a newer version saved fall back to the defaults. */
+export function hudDataset(prefs: Partial<HudPrefs>): Record<'hudGlow' | 'hudGrid' | 'hudScanlines' | 'hudMotion', string> {
+  return {
+    hudGlow: HUD_GLOWS.includes(prefs.hudGlow!) ? prefs.hudGlow! : 'subtle',
+    hudGrid: String(prefs.hudGrid ?? true),
+    hudScanlines: String(prefs.hudScanlines ?? false),
+    hudMotion: String(prefs.hudMotion ?? true)
   }
 }
 

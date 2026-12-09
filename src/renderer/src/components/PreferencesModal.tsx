@@ -37,7 +37,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 const normalizeHex = (c: string) => `#${parseHex(c)!.map((v) => v.toString(16).padStart(2, '0')).join('')}`
 
 /** Shown on the app as soon as they are picked; Save keeps them, closing the dialog otherwise puts the saved ones back. */
-type LiveKey = 'islandLayout' | 'uiStyle'
+type LiveKey = 'islandLayout' | 'uiStyle' | 'hudGlow' | 'hudGrid' | 'hudScanlines' | 'hudMotion' | 'theme' | 'accentColor'
 
 /** Show live settings on the app without saving them. */
 const preview = (patch: Partial<Pick<Preferences, LiveKey>>) => useStore.setState((s) => ({ prefs: { ...s.prefs, ...patch } }))
@@ -169,7 +169,16 @@ export function PreferencesModal() {
   const close = () => setModal(null)
 
   // live settings: previewed on pick, put back when the dialog goes away unsaved (Cancel, Escape, another dialog)
-  const savedLive = useRef<Pick<Preferences, LiveKey>>({ islandLayout: prefs.islandLayout, uiStyle: prefs.uiStyle })
+  const savedLive = useRef<Pick<Preferences, LiveKey>>({
+    islandLayout: prefs.islandLayout,
+    uiStyle: prefs.uiStyle,
+    hudGlow: prefs.hudGlow,
+    hudGrid: prefs.hudGrid,
+    hudScanlines: prefs.hudScanlines,
+    hudMotion: prefs.hudMotion,
+    theme: prefs.theme,
+    accentColor: prefs.accentColor
+  })
   const saved = useRef(false)
   useEffect(
     () => () => {
@@ -364,8 +373,53 @@ export function PreferencesModal() {
                     )
                   })}
                 </div>
-                <span className="hint">Restyles controls, menus and lists after native macOS apps. Works with any theme and layout.</span>
+                <span className="hint">{UI_STYLES.find((s) => s.id === resolveUiStyle(draft.uiStyle))?.hint} Works with any theme and layout.</span>
               </div>
+              {resolveUiStyle(draft.uiStyle) === 'hud' && (
+                <div className="field hud-effects">
+                  {(draft.theme !== 'hud' || draft.accentColor !== '') && (
+                    <div className="hud-pair">
+                      <span>The HUD style is drawn for the HUD theme: a near-black blue ground with a cyan signal accent.</span>
+                      <button
+                        type="button"
+                        className="btn small primary"
+                        onClick={() => {
+                          setLive('theme', 'hud')
+                          setLive('accentColor', '')
+                        }}
+                      >
+                        Use HUD colors
+                      </button>
+                    </div>
+                  )}
+                  <span className="field-label" id="hud-glow-label">
+                    HUD effects
+                  </span>
+                  <div className="hud-effects-row">
+                    <span>Glow</span>
+                    <div className="seg" role="group" aria-labelledby="hud-glow-label">
+                      {(['off', 'subtle', 'strong'] as const).map((g) => (
+                        <button key={g} type="button" className={draft.hudGlow === g ? 'on' : ''} aria-pressed={draft.hudGlow === g} onClick={() => setLive('hudGlow', g)}>
+                          {g[0].toUpperCase() + g.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="check">
+                    <input type="checkbox" checked={draft.hudGrid} onChange={(e) => setLive('hudGrid', e.target.checked)} />
+                    Grid behind the graph and panels
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={draft.hudScanlines} onChange={(e) => setLive('hudScanlines', e.target.checked)} />
+                    Scanlines over the window
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={draft.hudMotion} onChange={(e) => setLive('hudMotion', e.target.checked)} />
+                    Motion: a sweep on the selected commit, HEAD's label breathing
+                  </label>
+                  <span className="hint">Glow marks only what is live: HEAD, focus and running work. Motion also stops when the system asks to reduce motion.</span>
+                </div>
+              )}
               <div className="field">
                 <span className="field-label" id="accent-label">
                   Accent color

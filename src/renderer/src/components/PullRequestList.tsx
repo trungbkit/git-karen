@@ -90,7 +90,7 @@ export function PullRequestsSection({ repo, filter, isCollapsed, onToggle }: Pro
         <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={11} />
         <Icon name="pull-request" size={13} />
         <span className="lp-section-title">{info.kind === 'gitlab' ? 'Merge requests' : 'Pull requests'}</span>
-        <span className="lp-count">{count || ''}</span>
+        <span className="lp-count">{count || null}</span>
         {info.connected && (
           <button className="icon-btn lp-add" title="Refresh" aria-label="Refresh pull requests" onClick={stop(() => void useHosting.getState().loadPrs(repo.path))}>
             <Icon name="refresh" size={12} className={state?.loading ? 'spin' : undefined} />
