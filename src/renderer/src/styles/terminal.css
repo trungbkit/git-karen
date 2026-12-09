@@ -18,6 +18,17 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 .term-tab:hover { background: var(--bg-hover); color: var(--text); }
 .term-tab.active { background: var(--bg-panel-3); color: var(--text); }
 .term-tab.exited span { text-decoration: line-through; opacity: 0.7; }
+.term-tab.attention:not(.active) { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.term-tab-label {
+  flex: none; max-width: 90px; padding: 0 5px; border-radius: 3px; font-size: 11px;
+  background: var(--bg-panel-3); color: var(--text-secondary);
+}
+.term-tab-spinner { flex: none; width: 10px; height: 10px; }
+.term-tab-dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
 .term-tab-close {
   display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none;
   border: none; border-radius: 3px; background: transparent; color: inherit; cursor: pointer; opacity: 0; padding: 0;

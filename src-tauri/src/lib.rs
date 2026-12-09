@@ -161,6 +161,19 @@ async fn app_call(
             let (id, answer) = (a.get::<u64>(0)?, a.get::<Option<String>>(1)?);
             to_value(backend.askpass.as_ref().is_some_and(|p| p.answer(id, answer)))
         }
+        "findExecutables" => to_value(shell_env::find_executables(&a.get::<Vec<String>>(0)?).await),
+        "notify" => {
+            use tauri_plugin_notification::NotificationExt;
+            let (title, body) = (a.get::<String>(0)?, a.get::<Option<String>>(1)?);
+            let mut n = app.notification().builder().title(title);
+            if let Some(body) = body.filter(|b| !b.is_empty()) {
+                n = n.body(body);
+            }
+            // a missing notification permission is not an error worth showing: the dock bounce still happens
+            let _ = n.show();
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+            Ok(Value::Null)
+        }
         "openTerminal" => {
             let terminal = store().preference_str("externalTerminal").unwrap_or_else(|| "Terminal".into());
             app_state::open_terminal(&terminal, &a.get::<String>(0)?)?;
@@ -355,6 +368,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // read the login shell's environment now, so the first commit or push doesn't wait for it

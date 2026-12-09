@@ -349,3 +349,12 @@
 .fuzzy-label b { color: var(--text-accent); font-weight: 700; }
 .fuzzy-detail { color: var(--text-secondary); font-size: 12px; max-width: 45%; }
 .fuzzy-empty { padding: 16px; text-align: center; color: var(--text-secondary); }
+
+/* a coding agent in this repo's terminal: waiting for the user (accent) or working (pulsing) */
+.tab-agent-dot {
+  flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.tab-agent-dot.working { background: var(--text-secondary); box-shadow: none; animation: tab-agent-pulse 1.4s ease-in-out infinite; }
+@keyframes tab-agent-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .tab-agent-dot.working { animation: none; } }

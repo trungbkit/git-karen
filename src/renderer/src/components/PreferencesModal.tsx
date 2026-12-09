@@ -233,13 +233,13 @@ export function PreferencesModal() {
       }}
     />
   )
-  const check = (key: 'autoUpdate' | 'rememberTabs' | 'pushAfterCommit' | 'conventionalCommits' | 'showAuthorColumn' | 'showDateColumn' | 'showShaColumn' | 'showChangesColumn' | 'showCommitDescription' | 'showAvatars' | 'showWorktreeWips' | 'syntaxHighlighting' | 'useInAppTerminal', label: string) => (
+  const check = (key: 'autoUpdate' | 'rememberTabs' | 'pushAfterCommit' | 'conventionalCommits' | 'showAuthorColumn' | 'showDateColumn' | 'showShaColumn' | 'showChangesColumn' | 'showCommitDescription' | 'showAvatars' | 'showWorktreeWips' | 'syntaxHighlighting' | 'useInAppTerminal' | 'agentNotifications', label: string) => (
     <label className="check">
       <input type="checkbox" checked={draft[key]} onChange={(e) => set(key, e.target.checked)} />
       {label}
     </label>
   )
-  const text = (key: 'defaultBranchName' | 'externalEditor' | 'editorLineArgs' | 'externalTerminal' | 'diffTool' | 'mergeTool' | 'smartCommitTargets' | 'protectedBranches' | 'uiFont' | 'monoFont', placeholder?: string) => (
+  const text = (key: 'defaultBranchName' | 'externalEditor' | 'editorLineArgs' | 'externalTerminal' | 'diffTool' | 'mergeTool' | 'smartCommitTargets' | 'protectedBranches' | 'uiFont' | 'monoFont' | 'claudeCommand' | 'opencodeCommand', placeholder?: string) => (
     <input value={draft[key]} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} />
   )
 
@@ -515,6 +515,13 @@ export function PreferencesModal() {
               <Field label="External terminal" hint="macOS: application name (Terminal, iTerm, Warp). Windows/Linux: executable.">
                 {text('externalTerminal', 'Terminal')}
               </Field>
+              <Field label="Claude Code command" hint="Typed into the built-in terminal by Start Claude Code, with any flags, e.g. claude --continue.">
+                {text('claudeCommand', 'claude')}
+              </Field>
+              <Field label="OpenCode command" hint="Typed into the built-in terminal by Start OpenCode.">
+                {text('opencodeCommand', 'opencode')}
+              </Field>
+              {check('agentNotifications', 'Tell me when a coding agent finishes or needs input (a notification while Karen is in the background)')}
               <Field label="Diff tool" hint="A git difftool name (git config diff.tool). Leave empty to use the built-in diff.">
                 {text('diffTool', 'e.g. opendiff, meld, bc')}
               </Field>

@@ -7,6 +7,7 @@ import { defaultBranch, openCompare } from './actions/compareActions'
 import { focusGraphFilter, moveGraphSelection } from './graph/nav'
 import { newSession, toggleTerminal } from './state/terminals'
 import { undoLatest } from './actions/undo'
+import { startAgent, startAgentInWorktree } from './actions/agentActions'
 import { checkForUpdatesNow } from './state/updates'
 
 export interface KeyBinding {
@@ -222,6 +223,12 @@ export function dispatch(command: string): void {
       if (!s.prefs.useInAppTerminal) return void window.app.openTerminal(repo.path)
       newSession(repo.path)
       return toggleTerminal(repo.path, true)
+    case COMMANDS.startClaude:
+      return void startAgent(repo.path, 'claude')
+    case COMMANDS.startOpencode:
+      return void startAgent(repo.path, 'opencode')
+    case COMMANDS.agentWorktree:
+      return startAgentInWorktree()
     case COMMANDS.showInFolder:
       return void window.app.showInFolder(repo.path)
     case COMMANDS.searchCommits:

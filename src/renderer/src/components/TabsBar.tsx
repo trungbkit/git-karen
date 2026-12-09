@@ -6,6 +6,7 @@ import { closeTabRemembered, newTab } from '../keybindings'
 import { basename } from '../util/format'
 import { isLinkedWorktree } from '../actions/worktreeActions'
 import { useRovingFocus } from '../ui/roving'
+import { useTerminals } from '../state/terminals'
 import '../styles/shell.css'
 
 export function TabsBar() {
@@ -13,6 +14,12 @@ export function TabsBar() {
   const active = useStore((s) => s.activeTab)
   const repos = useStore((s) => s.repos)
   const setActive = useStore((s) => s.setActiveTab)
+  const terminals = useTerminals((s) => s.sessions)
+  /** Coding agents per repo tab: one waiting for the user wins over one working */
+  const agentState = (path: string) => {
+    const agents = terminals.filter((m) => m.repo === path && m.agent && !m.exited)
+    return agents.some((m) => m.activity === 'attention') ? 'attention' : agents.some((m) => m.activity === 'working') ? 'working' : null
+  }
   const [dragging, setDragging] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   // the tab strip is one Tab stop; Left/Right move between tabs, Enter/Space activate, Delete closes
@@ -37,12 +44,13 @@ export function TabsBar() {
     <div className={`tabs-bar ${mac ? 'mac' : ''}`} data-tauri-drag-region ref={stripRef} role="tablist" aria-label="Open repositories">
       {tabs.map((path) => {
         const repo = repos[path]
+        const agent = agentState(path)
         return (
           <div
             key={path}
             role="tab"
             aria-selected={path === active}
-            aria-label={`${label(path)}${repo?.busy ? `, ${repo.busy}` : ''}${repo?.status?.operation ? `, ${repo.status.operation} in progress` : ''}`}
+            aria-label={`${label(path)}${repo?.busy ? `, ${repo.busy}` : ''}${repo?.status?.operation ? `, ${repo.status.operation} in progress` : ''}${agent === 'attention' ? ', an agent is waiting for you' : agent === 'working' ? ', an agent is working' : ''}`}
             className={`tab ${path === active ? 'active' : ''} ${repo?.busy ? 'busy' : ''}`}
             title={isSpecialTab(path) ? undefined : repo?.busy ? `${repo.busy}…\n${path}` : path}
             draggable={path !== WELCOME_TAB}
@@ -86,6 +94,7 @@ export function TabsBar() {
               </span>
             )}
             <span className="ellipsis">{label(path)}</span>
+            {agent && <span className={`tab-agent-dot ${agent}`} title={agent === 'attention' ? 'An agent is waiting for you' : 'An agent is working'} />}
             {repo?.status?.operation && <span className="tab-op">{repo.status.operation}</span>}
             {(tabs.length > 1 || path !== WELCOME_TAB) && (
               <button

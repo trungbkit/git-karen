@@ -5,12 +5,23 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { terminalCommand } from '../keybindings'
+import { ActivityTracker, type Activity } from '../agents/activity'
+import { agentDef, LineTracker, type AgentId } from '../agents/agents'
 
 export interface TermMeta {
   key: string
+  /** The repo tab the session belongs to */
   repo: string
+  /** Where its shell started: the repo, or another worktree of it */
+  cwd: string
   title: string
   exited: boolean
+  /** A coding agent started from Karen or typed into the shell */
+  agent?: AgentId
+  /** Shown before the title, e.g. the branch of the worktree the session runs in */
+  label?: string
+  /** Agent sessions only: working, or waiting for the user and not yet looked at */
+  activity: Activity
 }
 
 interface Session {
@@ -22,6 +33,30 @@ interface Session {
   opened: boolean
   /** Keystrokes typed before the pty finished spawning */
   pending: string
+  /** Command line typed once the shell is ready (an agent started from Karen) */
+  startup: string | null
+  startupTimer: ReturnType<typeof setTimeout> | null
+  lines: LineTracker
+  tracker: ActivityTracker
+  /** The screen's text at the last check, and the pending check */
+  screen: string
+  screenTimer: ReturnType<typeof setTimeout> | null
+}
+
+/** What the agent features need from the rest of the app (registered by actions/agentActions.ts). */
+export interface AgentHooks {
+  /** The agent a command line typed into a shell starts */
+  detect(line: string): AgentId | null
+  /** The user is looking at this session right now */
+  isWatched(meta: TermMeta): boolean
+  /** An agent finished or asks something while nobody looked; `note` is its own message, if it sent one */
+  attention(meta: TermMeta, note: string | null): void
+}
+
+let hooks: AgentHooks | null = null
+
+export function setAgentHooks(h: AgentHooks) {
+  hooks = h
 }
 
 interface TerminalsState {
@@ -97,14 +132,29 @@ function fontFamily(): string {
 function listen() {
   if (listening) return
   listening = true
-  window.term.onData((id, data) => byPty.get(id)?.term.write(data))
+  window.term.onData((id, data) => {
+    const s = byPty.get(id)
+    if (!s) return
+    s.term.write(data)
+    // the shell printed its prompt: type the startup command once it has been quiet for a moment
+    if (s.startup) armStartup(s, 250)
+    if (s.meta.agent) scheduleScreenCheck(s)
+  })
+  setInterval(() => {
+    const now = Date.now()
+    for (const s of sessions.values()) if (s.meta.agent) applyActivity(s, s.tracker.tick(now))
+  }, 1000)
+  // coming back to the window counts as looking at the terminal on screen
+  window.addEventListener('focus', () => {
+    for (const s of sessions.values()) if (s.meta.activity === 'attention' && hooks?.isWatched(s.meta)) markSeen(s.meta.key)
+  })
   window.term.onExit((id, code) => {
     const s = byPty.get(id)
     if (!s) return
     byPty.delete(id)
     s.ptyId = null
     s.term.write(`\r\n\x1b[2m[Process exited with code ${code}]\x1b[0m\r\n`)
-    updateMeta(s.meta.key, { exited: true })
+    updateMeta(s.meta.key, { exited: true, activity: 'idle' })
   })
   // Follow theme and accent colour switches (the accent is an inline style on <html>).
   new MutationObserver(() => {
@@ -114,15 +164,80 @@ function listen() {
 }
 
 function updateMeta(key: string, patch: Partial<TermMeta>) {
+  const s = sessions.get(key)
+  if (s) s.meta = { ...s.meta, ...patch }
   useTerminals.setState((st) => ({ sessions: st.sessions.map((m) => (m.key === key ? { ...m, ...patch } : m)) }))
+}
+
+function armStartup(s: Session, delay: number) {
+  if (s.startupTimer) clearTimeout(s.startupTimer)
+  s.startupTimer = setTimeout(() => {
+    s.startupTimer = null
+    if (!s.startup || !s.ptyId) return
+    void window.term.write(s.ptyId, `${s.startup}\r`)
+    s.startup = null
+    // like a keystroke: the echo and the agent's start-up screen are not a turn of work
+    s.tracker.input(Date.now())
+  }, delay)
+}
+
+/** The text of the screen (the bottom of the normal buffer, or the alternate screen of a full-screen program). */
+function screenText(term: Terminal): string {
+  const b = term.buffer.active
+  const rows: string[] = []
+  for (let i = 0; i < term.rows; i++) rows.push(b.getLine(b.baseY + i)?.translateToString(true) ?? '')
+  return rows.join('\n')
+}
+
+/** Compare the screen with the last check a little after output arrives (xterm parses writes asynchronously). */
+function scheduleScreenCheck(s: Session) {
+  if (s.screenTimer) return
+  s.screenTimer = setTimeout(() => {
+    s.screenTimer = null
+    if (!sessions.has(s.meta.key)) return
+    const text = screenText(s.term)
+    if (text === s.screen) return
+    s.screen = text
+    applyActivity(s, s.tracker.change(Date.now()))
+  }, 300)
+}
+
+function applyActivity(s: Session, next: Activity | null, note: string | null = null) {
+  if (!next) return
+  if (next === 'attention' && hooks?.isWatched(s.meta)) {
+    s.tracker.seen()
+    next = 'idle'
+  }
+  if (next === s.meta.activity) return
+  updateMeta(s.meta.key, { activity: next })
+  if (next === 'attention') hooks?.attention(s.meta, note)
+}
+
+/** The program rang the bell or sent a notification (OSC 9 / OSC 777). */
+function agentSignal(s: Session, note: string | null) {
+  if (s.meta.agent) applyActivity(s, s.tracker.signal(Date.now()), note)
+}
+
+/** The user looked at a session: clear its "waiting" badge. */
+export function markSeen(key: string) {
+  const s = sessions.get(key)
+  if (s && s.tracker.seen()) updateMeta(key, { activity: 'idle' })
 }
 
 function shellName(): string {
   return window.app.platform === 'win32' ? 'powershell' : 'shell'
 }
 
+export interface SessionOptions {
+  /** Start the shell here instead of the repo (another worktree) */
+  cwd?: string
+  /** Type this command line once the shell is ready and track it as this agent */
+  agent?: { id: AgentId; command: string }
+  label?: string
+}
+
 /** Create a session for `repo` (its pty spawns when the session is first shown) and make it active. */
-export function newSession(repo: string): string {
+export function newSession(repo: string, opts: SessionOptions = {}): string {
   listen()
   const key = `t${++seq}`
   const term = new Terminal({
@@ -139,20 +254,61 @@ export function newSession(repo: string): string {
   term.loadAddon(new WebLinksAddon((_e, uri) => void window.app.openExternal(uri).catch(() => undefined)))
   const el = document.createElement('div')
   el.className = 'term-host'
-  const meta: TermMeta = { key, repo, title: shellName(), exited: false }
-  const session: Session = { meta, term, fit, el, ptyId: null, opened: false, pending: '' }
+  const meta: TermMeta = {
+    key,
+    repo,
+    cwd: opts.cwd ?? repo,
+    title: opts.agent ? agentDef(opts.agent.id).name : shellName(),
+    exited: false,
+    agent: opts.agent?.id,
+    label: opts.label,
+    activity: 'idle'
+  }
+  const session: Session = {
+    meta,
+    term,
+    fit,
+    el,
+    ptyId: null,
+    opened: false,
+    pending: '',
+    startup: opts.agent?.command ?? null,
+    startupTimer: null,
+    lines: new LineTracker(),
+    tracker: new ActivityTracker(),
+    screen: '',
+    screenTimer: null
+  }
   sessions.set(key, session)
 
   // Keep app-level toggles and tab switching working while the terminal has focus.
   term.attachCustomKeyEventHandler((e) => !terminalCommand(e))
   term.onData((data) => {
     if (session.ptyId) void window.term.write(session.ptyId, data)
-    else if (!meta.exited) session.pending += data
+    else if (!session.meta.exited) session.pending += data
+    const typed = session.lines.feed(data)
+    if (!session.meta.agent) {
+      const agent = typed.map((line) => hooks?.detect(line)).find(Boolean)
+      if (agent) updateMeta(key, { agent })
+    }
+    if (session.meta.agent) applyActivity(session, session.tracker.input(Date.now()))
   })
   term.onResize(({ cols, rows }) => {
+    session.tracker.resize(Date.now())
     if (session.ptyId) void window.term.resize(session.ptyId, cols, rows)
   })
   term.onTitleChange((title) => title && updateMeta(key, { title }))
+  term.onBell(() => agentSignal(session, null))
+  // OSC 9 (iTerm2, and ConEmu's 9;4 progress, which is not a notification) and OSC 777 (notify;title;body)
+  term.parser.registerOscHandler(9, (data) => {
+    if (!/^\d+;/.test(data)) agentSignal(session, data.trim() || null)
+    return true
+  })
+  term.parser.registerOscHandler(777, (data) => {
+    const [kind, title, ...body] = data.split(';')
+    if (kind === 'notify') agentSignal(session, [title, body.join(';')].filter(Boolean).join(': ') || null)
+    return true
+  })
 
   useTerminals.setState((st) => ({ sessions: [...st.sessions, meta], active: { ...st.active, [repo]: key } }))
   return key
@@ -178,7 +334,7 @@ export function attachSession(key: string, container: HTMLElement) {
 
 async function spawn(s: Session) {
   try {
-    const id = await window.term.create(s.meta.repo, s.term.cols, s.term.rows)
+    const id = await window.term.create(s.meta.cwd, s.term.cols, s.term.rows)
     if (!sessions.has(s.meta.key)) {
       // closed while spawning
       void window.term.kill(id)
@@ -190,6 +346,8 @@ async function spawn(s: Session) {
       void window.term.write(id, s.pending)
       s.pending = ''
     }
+    // a shell that prints nothing before its prompt still gets the command
+    if (s.startup) armStartup(s, 3000)
   } catch (e) {
     s.term.write(`\x1b[31mFailed to start shell: ${(e as Error).message}\x1b[0m\r\n`)
     updateMeta(s.meta.key, { exited: true })
@@ -207,7 +365,9 @@ export function fitSession(key: string) {
 }
 
 export function focusSession(key: string | undefined) {
-  if (key) sessions.get(key)?.term.focus()
+  if (!key) return
+  sessions.get(key)?.term.focus()
+  markSeen(key)
 }
 
 export function clearSession(key: string) {
@@ -222,6 +382,8 @@ export function closeSession(key: string, opts: { keepPanel?: boolean } = {}) {
   const s = sessions.get(key)
   if (!s) return
   sessions.delete(key)
+  if (s.startupTimer) clearTimeout(s.startupTimer)
+  if (s.screenTimer) clearTimeout(s.screenTimer)
   if (s.ptyId) {
     byPty.delete(s.ptyId)
     void window.term.kill(s.ptyId)

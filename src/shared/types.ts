@@ -465,6 +465,11 @@ export interface Preferences {
   /** Arguments opening a file at a line, with {file} and {line}; empty picks them from the editor's name */
   editorLineArgs: string
   externalTerminal: string
+  /** Command lines typed into the built-in terminal to start each coding agent (flags allowed) */
+  claudeCommand: string
+  opencodeCommand: string
+  /** Tell when a coding agent in the built-in terminal finishes or needs input (tab badges; a notification when Karen is in the background) */
+  agentNotifications: boolean
   diffTool: string
   mergeTool: string
   rememberTabs: boolean
@@ -562,6 +567,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   externalEditor: 'code',
   editorLineArgs: '',
   externalTerminal: 'Terminal',
+  claudeCommand: 'claude',
+  opencodeCommand: 'opencode',
+  agentNotifications: true,
   diffTool: '',
   mergeTool: '',
   rememberTabs: true,
@@ -924,6 +932,10 @@ export interface AppApi {
   /** With a line, opens the file there (see `Preferences.editorLineArgs`) */
   openInEditor(repo: string, file?: string, line?: number): Promise<void>
   openTerminal(repo: string): Promise<void>
+  /** Full path of each program on the login shell's PATH, or null (bare names only; aliases are not seen) */
+  findExecutables(names: string[]): Promise<(string | null)[]>
+  /** A system notification, and a dock bounce / taskbar flash on the window */
+  notify(title: string, body?: string): Promise<void>
   /** Replace every workspace (names must be unique) */
   setWorkspaces(workspaces: Workspace[]): Promise<Workspace[]>
   /** Paths waiting to be opened (command line, links, drops); each is handed to one window only */

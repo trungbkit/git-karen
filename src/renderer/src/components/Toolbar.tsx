@@ -6,6 +6,7 @@ import { showContextMenu } from '../ui/ContextMenu'
 import { checkoutRef, createBranchAt, fetchAll, popStash, pull, pushCurrent, stashChanges } from '../actions/refActions'
 import { createWorktree, currentWorktree, openWorktree, worktreeForBranch } from '../actions/worktreeActions'
 import { dispatch, shortcutFor } from '../keybindings'
+import { agentMenuItems, refreshAgentAvailability } from '../actions/agentActions'
 import { BusyPill, BusyStrip } from '../ui/BusyIndicator'
 import { busyKind } from '../util/busyKind'
 import '../styles/shell.css'
@@ -44,8 +45,11 @@ export function Toolbar({ repo }: { repo: RepoTab }) {
     e.preventDefault()
     showContextMenu(menuBelow(e), [
       { label: 'New terminal tab', hint: shortcutFor(COMMANDS.newTerminal), onClick: () => dispatch(COMMANDS.newTerminal) },
-      { label: 'Open external terminal', onClick: () => void window.app.openTerminal(repo.path) }
+      { label: 'Open external terminal', onClick: () => void window.app.openTerminal(repo.path) },
+      'separator',
+      ...agentMenuItems(repo.path)
     ])
+    refreshAgentAvailability()
   }
 
   const pullMenu = (e: MouseEvent) =>

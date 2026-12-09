@@ -22,6 +22,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-deep-link = "2"
 # in-app updates from GitHub releases (src/updater.rs); 2.14 installs .deb/.rpm and verifies the signed version
 tauri-plugin-updater = "2.14"
+# system notifications when a coding agent in the built-in terminal finishes or needs input
+tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["process", "io-util", "sync", "fs", "macros", "rt-multi-thread", "time", "net"] }

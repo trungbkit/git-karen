@@ -17,7 +17,25 @@ import {
   useTerminals
 } from '../state/terminals'
 import { Icon } from '../ui/Icon'
+import { showContextMenu } from '../ui/ContextMenu'
 import { shortcutFor } from '../keybindings'
+import { agentMenuItems, refreshAgentAvailability } from '../actions/agentActions'
+import { agentDef } from '../agents/agents'
+import type { TermMeta } from '../state/terminals'
+
+function menuBelow(e: React.MouseEvent) {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  return { clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }
+}
+
+/** Icon of a tab: a spinner while its agent works, a dot while it waits for the user. */
+function TabIcon({ m }: { m: TermMeta }) {
+  if (!m.agent || m.exited) return <Icon name="terminal" size={12} />
+  const name = agentDef(m.agent).name
+  if (m.activity === 'working') return <span className="spinner small term-tab-spinner" title={`${name} is working`} />
+  if (m.activity === 'attention') return <span className="term-tab-dot" title={`${name} is waiting for you`} />
+  return <Icon name="sparkle" size={12} />
+}
 
 const MIN_HEIGHT = 100
 
@@ -31,6 +49,7 @@ export function TerminalPanel({ repo }: { repo: RepoTab }) {
   const panel = useRef<HTMLDivElement>(null)
 
   useEffect(() => setTerminalFontSize(fontSize), [fontSize])
+  useEffect(refreshAgentAvailability, [])
 
   // Mount the active session's xterm into the body and give it focus.
   useLayoutEffect(() => {
@@ -81,8 +100,8 @@ export function TerminalPanel({ repo }: { repo: RepoTab }) {
           {sessions.map((m) => (
             <div
               key={m.key}
-              className={`term-tab ${m.key === activeKey ? 'active' : ''} ${m.exited ? 'exited' : ''}`}
-              title={m.title}
+              className={`term-tab ${m.key === activeKey ? 'active' : ''} ${m.exited ? 'exited' : ''} ${m.activity === 'attention' ? 'attention' : ''}`}
+              title={m.cwd !== m.repo ? `${m.title}\n${m.cwd}` : m.title}
               onMouseDown={(e) => {
                 if (e.button === 1) {
                   e.preventDefault()
@@ -94,7 +113,8 @@ export function TerminalPanel({ repo }: { repo: RepoTab }) {
                 focusSession(m.key)
               }}
             >
-              <Icon name="terminal" size={12} />
+              <TabIcon m={m} />
+              {m.label && <span className="term-tab-label ellipsis">{m.label}</span>}
               <span className="ellipsis">{m.title}</span>
               <button
                 className="term-tab-close"
@@ -110,6 +130,17 @@ export function TerminalPanel({ repo }: { repo: RepoTab }) {
           ))}
           <button className="icon-btn term-btn" title={`New terminal (${shortcutFor(COMMANDS.newTerminal) ?? ''})`} aria-label={`New terminal (${shortcutFor(COMMANDS.newTerminal) ?? ''})`} onClick={() => newSession(repo.path)}>
             <Icon name="plus" size={13} />
+          </button>
+          <button
+            className="icon-btn term-btn"
+            title="Start a coding agent"
+            aria-label="Start a coding agent"
+            onClick={(e) => {
+              refreshAgentAvailability()
+              showContextMenu(menuBelow(e), agentMenuItems(repo.path))
+            }}
+          >
+            <Icon name="sparkle" size={13} />
           </button>
         </div>
         <div className="term-actions">

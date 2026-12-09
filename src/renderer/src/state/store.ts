@@ -16,6 +16,7 @@ import type {
 import { DEFAULT_PREFERENCES, isCancelled } from '@shared/types'
 import type { PullRequest } from '@shared/integrations'
 import { closeRepoSessions } from './terminals'
+import type { AgentId } from '../agents/agents'
 import { clearProgress } from './progress'
 import { coalesce } from './coalesce'
 import { logLimit, nextPageLimit, reachedEnd, revealLimits } from './logPaging'
@@ -101,8 +102,8 @@ export type ModalState =
   | { kind: 'gitflow' }
   | { kind: 'lfs' }
   | { kind: 'keybindings' }
-  /** Create worktree; `ref` preselects the reference to check out */
-  | { kind: 'worktree'; ref?: string }
+  /** Create worktree; `ref` preselects the reference to check out, `agent` starts a coding agent in it */
+  | { kind: 'worktree'; ref?: string; agent?: AgentId }
   /** Stage, commit, push and open pull requests, with AI-written texts; `prOnly` just pushes and opens the PRs, preparing right away */
   | { kind: 'smartCommit'; prOnly?: boolean }
   /** Create a pull request through the hosting API (or open the provider's page without a token) */

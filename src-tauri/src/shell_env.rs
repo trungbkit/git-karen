@@ -92,6 +92,44 @@ fn merge_env(shell: &HashMap<String, String>, path: Option<&str>, has: impl Fn(&
     env
 }
 
+/// The full path of each program as the login shell would find it on its PATH (then this process's), or None. Names
+/// are bare program names: anything with a path separator or a leading `-` is never looked up.
+pub(crate) async fn find_executables(names: &[String]) -> Vec<Option<String>> {
+    let own = std::env::var("PATH").unwrap_or_default();
+    let shell = shell_env().await.get("PATH").cloned().unwrap_or_default();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let path = format!("{shell}{sep}{own}");
+    let exts: Vec<String> = if cfg!(windows) {
+        std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into()).split(';').map(str::to_string).collect()
+    } else {
+        vec![]
+    };
+    names.iter().map(|n| find_in_path(n, &path, sep, &exts, is_executable)).collect()
+}
+
+fn find_in_path(name: &str, path: &str, sep: char, exts: &[String], exec: impl Fn(&std::path::Path) -> bool) -> Option<String> {
+    let valid = !name.is_empty() && !name.starts_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if !valid {
+        return None;
+    }
+    let candidates = std::iter::once(name.to_string()).chain(exts.iter().filter(|e| !e.is_empty()).map(|e| format!("{name}{e}")));
+    let candidates: Vec<String> = candidates.collect();
+    path.split(sep).filter(|d| !d.is_empty()).find_map(|dir| {
+        candidates.iter().map(|c| std::path::Path::new(dir).join(c)).find(|p| exec(p)).map(|p| p.to_string_lossy().into_owned())
+    })
+}
+
+#[cfg(unix)]
+fn is_executable(p: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(p: &std::path::Path) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.is_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,6 +150,27 @@ mod tests {
         let shell = map(&[("NVM_DIR", "/n"), ("HOME", "/h"), ("PWD", "/x"), ("SHLVL", "2"), ("_", "/usr/bin/env")]);
         let env = merge_env(&shell, Some("/usr/bin"), |name| name == "HOME");
         assert_eq!(env, vec![("NVM_DIR".into(), "/n".into())]);
+    }
+
+    #[test]
+    fn finds_the_first_executable_on_the_path() {
+        let exec = |p: &std::path::Path| p == std::path::Path::new("/b/claude") || p == std::path::Path::new("/c/claude");
+        assert_eq!(find_in_path("claude", "/a::/b:/c", ':', &[], exec), Some("/b/claude".into()));
+        assert_eq!(find_in_path("opencode", "/a:/b", ':', &[], exec), None);
+    }
+
+    #[test]
+    fn tries_windows_extensions() {
+        let exec = |p: &std::path::Path| p.ends_with("claude.CMD");
+        assert!(find_in_path("claude", "C:\\npm", ';', &[".EXE".into(), ".CMD".into()], exec).is_some_and(|p| p.ends_with("claude.CMD")));
+    }
+
+    #[test]
+    fn never_looks_up_paths_or_options() {
+        let exec = |_: &std::path::Path| true;
+        for name in ["", "../claude", "/bin/sh", "-rf", "a b", "x;y"] {
+            assert_eq!(find_in_path(name, "/bin", ':', &[], exec), None, "{name}");
+        }
     }
 
     #[test]

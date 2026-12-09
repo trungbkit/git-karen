@@ -113,6 +113,7 @@ Karen runs the `git` already on your machine: it needs `git` 2.30 or later on `P
 #### Interface
 - Command palette, fuzzy finder, and keyboard shortcuts for most actions (with a shortcut reference)
 - Built-in terminal, or your external terminal
+- Coding agents in the built-in terminal: start Claude Code or OpenCode from the terminal panel, the toolbar or the command palette, optionally in a new worktree on its own branch (its changes show as a WIP row in the graph); a badge on the terminal and repository tabs shows an agent working or waiting for you, with a notification while Karen is in the background
 - Dark, light, Nord and Solarized themes, following the system theme, with a custom accent colour and compact density
 - First-run guide on the welcome screen
 - Automatic updates from GitHub releases: downloaded in the background, installed when you restart (Preferences → General turns them off; Check for Updates in the Karen menu, or the Help menu on Windows and Linux, checks now)

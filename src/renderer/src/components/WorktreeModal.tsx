@@ -7,13 +7,15 @@ import { validateRefName } from '../ui/dialogs'
 import { remoteBranchName } from '../actions/refActions'
 import { suggestWorktreePath, worktreeLabel } from '../actions/worktreeActions'
 import { basename, joinPath, shortSha } from '../util/format'
+import { AGENTS, agentDef, type AgentId } from '../agents/agents'
+import { startAgent, useAgentAvailability } from '../actions/agentActions'
 import '../styles/shell.css'
 
 export function WorktreeModal() {
   const modal = useStore((s) => s.modal)
   const repo = useActiveRepo()
   if (modal?.kind !== 'worktree' || !repo) return null
-  return <WorktreeForm repo={repo} initialRef={modal.ref} />
+  return <WorktreeForm repo={repo} initialRef={modal.ref} initialAgent={modal.agent} />
 }
 
 interface RefPlan {
@@ -55,7 +57,13 @@ function plan(repo: RepoTab, value: string): RefPlan {
   return { ref, suggestion: '', needsBranch: null, note: v ? `Without a new branch, ${label} is checked out as a detached HEAD.` : null }
 }
 
-function WorktreeForm({ repo, initialRef }: { repo: RepoTab; initialRef?: string }) {
+/** Branch suggested for an agent's worktree, e.g. claude/1209-1430 */
+function agentBranch(agent: AgentId, now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${agentDef(agent).program}/${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`
+}
+
+function WorktreeForm({ repo, initialRef, initialAgent }: { repo: RepoTab; initialRef?: string; initialAgent?: AgentId }) {
   const setModal = useStore((s) => s.setModal)
   const { run, openRepo } = useStore.getState()
   const [refValue, setRefValue] = useState(initialRef ?? repo.status?.branch ?? 'HEAD')
@@ -64,10 +72,14 @@ function WorktreeForm({ repo, initialRef }: { repo: RepoTab; initialRef?: string
   const [branchTouched, setBranchTouched] = useState(false)
   const [pathValue, setPathValue] = useState<string | null>(null)
   const [lock, setLock] = useState(false)
-  const [open, setOpen] = useState(true)
+  const [agent, setAgent] = useState<AgentId | ''>(initialAgent ?? '')
+  // an agent runs in this tab's terminal, next to the graph that shows the worktree's changes
+  const [open, setOpen] = useState(!initialAgent)
   const [busy, setBusy] = useState(false)
+  const found = useAgentAvailability((s) => s.found)
+  const [stamp] = useState(() => new Date())
 
-  const newBranch = branchTouched ? branch : p.suggestion
+  const newBranch = branchTouched ? branch : p.suggestion || (agent ? agentBranch(agent, stamp) : '')
   const nameForPath = newBranch.trim() || (p.ref ? (p.ref.type === 'remote' ? remoteBranchName(p.ref) : p.ref.name) : refValue.trim())
   const path = pathValue ?? suggestWorktreePath(repo, nameForPath)
 
@@ -97,14 +109,18 @@ function WorktreeForm({ repo, initialRef }: { repo: RepoTab; initialRef?: string
     setBusy(false)
     if (!ok) return
     setModal(null)
-    if (open) await openRepo(target).catch(() => undefined)
+    const opened = open && (await openRepo(target).then(() => true, () => false))
+    if (agent) {
+      if (opened) startAgent(target, agent)
+      else startAgent(repo.path, agent, { cwd: target, label: newBranch.trim() || basename(target) })
+    }
   }
 
   return (
     <Modal
       title={
         <span className="wt-modal-title">
-          <Icon name="worktree" size={15} /> Create worktree
+          <Icon name="worktree" size={15} /> {agent ? `Start ${agentDef(agent).name} in a new worktree` : 'Create worktree'}
         </span>
       }
       onClose={close}
@@ -115,7 +131,7 @@ function WorktreeForm({ repo, initialRef }: { repo: RepoTab; initialRef?: string
             Cancel
           </button>
           <button className="btn primary" disabled={invalid} onClick={() => void submit()}>
-            {busy ? 'Creating…' : 'Create worktree'}
+            {busy ? 'Creating…' : agent ? `Create and start ${agentDef(agent).name}` : 'Create worktree'}
           </button>
         </>
       }
@@ -168,6 +184,23 @@ function WorktreeForm({ repo, initialRef }: { repo: RepoTab; initialRef?: string
           <span className="field-error">{pathError}</span>
         ) : (
           insideRepo && <span className="field-warning">The folder is inside this repository's working directory. Make sure it is ignored in .gitignore.</span>
+        )}
+      </div>
+      <div className="field">
+        <label>Coding agent</label>
+        <select value={agent} onChange={(e) => setAgent(e.target.value as AgentId | '')}>
+          <option value="">None</option>
+          {AGENTS.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+              {found && !found[a.id] ? ' (not found on PATH)' : ''}
+            </option>
+          ))}
+        </select>
+        {agent && (
+          <span className="field-hint">
+            {open ? 'Starts in the terminal of the new tab.' : "Starts in this tab's terminal, inside the new worktree. Its changes show as a WIP row in the graph."}
+          </span>
         )}
       </div>
       <label className="check">
