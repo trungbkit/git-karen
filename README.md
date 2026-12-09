@@ -7,27 +7,6 @@ A local-first desktop Git client for macOS, Linux and Windows, built on your sys
   ![Karen showing the commit graph, a commit's changed files and the staging panel](docs/images/main.png)
 -->
 
-## Install
-
-Download the installer for your system from the [latest release](https://github.com/trungbkit/git-karen/releases/latest):
-
-| System | File |
-|---|---|
-| macOS, Apple Silicon (M1 and later) | `Karen_<version>_aarch64.dmg` |
-| macOS, Intel | `Karen_<version>_x64.dmg` |
-| Windows 10 and 11 (x64) | `Karen_<version>_x64-setup.exe` (or `Karen_<version>_x64_en-US.msi` for managed installs) |
-| Debian, Ubuntu (x64) | `Karen_<version>_amd64.deb` |
-| Fedora, openSUSE (x64) | `Karen-<version>-1.x86_64.rpm` |
-| Other Linux (x64) | `Karen_<version>_amd64.AppImage` |
-
-Karen runs the `git` already on your machine: it needs `git` 2.30 or later on `PATH`, and `git-lfs` for the LFS features. Once installed, Karen updates itself from GitHub releases (Preferences → General turns this off).
-
-**macOS: first launch.** The macOS build is not notarized by Apple yet, so macOS blocks it the first time with "Karen cannot be opened" or "Karen is damaged". After moving Karen to Applications, either:
-- run `xattr -dr com.apple.quarantine /Applications/Karen.app` in Terminal, or
-- open Karen once, then go to System Settings → Privacy & Security and click **Open Anyway** (right-click → Open no longer works on macOS 15 and later).
-
-**Windows: first launch.** The installer is not code-signed, so SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
-
 ## Highlights
 
 - **A graph that keeps up with big histories:** virtualised rows, older commits loaded as you scroll, and history search by message, author, SHA, path or content.
@@ -119,6 +98,27 @@ Karen runs the `git` already on your machine: it needs `git` 2.30 or later on `P
 - Automatic updates from GitHub releases: downloaded in the background, installed when you restart (Preferences → General turns them off; Check for Updates in the Karen menu, or the Help menu on Windows and Linux, checks now)
 
 </details>
+
+## Install
+
+Download the installer for your system from the [latest release](https://github.com/trungbkit/git-karen/releases/latest):
+
+| System | File |
+|---|---|
+| macOS, Apple Silicon (M1 and later) | `Karen_<version>_aarch64.dmg` |
+| macOS, Intel | `Karen_<version>_x64.dmg` |
+| Windows 10 and 11 (x64) | `Karen_<version>_x64-setup.exe` (or `Karen_<version>_x64_en-US.msi` for managed installs) |
+| Debian, Ubuntu (x64) | `Karen_<version>_amd64.deb` |
+| Fedora, openSUSE (x64) | `Karen-<version>-1.x86_64.rpm` |
+| Other Linux (x64) | `Karen_<version>_amd64.AppImage` |
+
+Karen runs the `git` already on your machine: it needs `git` 2.30 or later on `PATH`, and `git-lfs` for the LFS features. Once installed, Karen updates itself from GitHub releases (Preferences → General turns this off).
+
+**macOS: first launch.** The macOS build is not notarized by Apple yet, so macOS blocks it the first time with "Karen cannot be opened" or "Karen is damaged". After moving Karen to Applications, either:
+- run `xattr -dr com.apple.quarantine /Applications/Karen.app` in Terminal, or
+- open Karen once, then go to System Settings → Privacy & Security and click **Open Anyway** (right-click → Open no longer works on macOS 15 and later).
+
+**Windows: first launch.** The installer is not code-signed, so SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 ## Network access
 

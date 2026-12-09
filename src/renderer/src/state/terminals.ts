@@ -8,7 +8,7 @@ import { terminalCommand } from '../keybindings'
 import { ActivityTracker, type Activity } from '../agents/activity'
 import { agentDef, LineTracker, type AgentId } from '../agents/agents'
 import { coalesce } from './coalesce'
-import { AccentedKeyInput } from './terminalInput'
+import { AccentedKeyInput, shiftEnter } from './terminalInput'
 
 export interface TermMeta {
   key: string
@@ -295,7 +295,9 @@ export function newSession(repo: string, opts: SessionOptions = {}): string {
   sessions.set(key, session)
 
   // Keep app-level toggles and tab switching working while the terminal has focus.
-  term.attachCustomKeyEventHandler((e) => !terminalCommand(e) && session.accented.key(e))
+  term.attachCustomKeyEventHandler(
+    (e) => !terminalCommand(e) && shiftEnter(e, (text) => term.input(text, true)) && session.accented.key(e)
+  )
   term.onData((data) => {
     if (session.ptyId) void writePty(session.ptyId, data)
     else if (!session.meta.exited) session.pending += data

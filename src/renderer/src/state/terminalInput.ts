@@ -66,3 +66,25 @@ export class AccentedKeyInput {
     this.send(text)
   }
 }
+
+export interface ShiftEnterLike extends KeyLike {
+  shiftKey: boolean
+  preventDefault(): void
+}
+
+/** What Shift+Enter sends: ESC CR (Meta+Enter), which coding agents read as a newline and zsh inserts as one. */
+export const SHIFT_ENTER = '\x1b\r'
+
+/**
+ * xterm sends a bare CR for Shift+Enter, the same as Enter, so it submits the line instead of starting a new one.
+ * For xterm's custom key event handler: false when the event is Shift+Enter, which is sent here on keydown.
+ */
+export function shiftEnter(e: ShiftEnterLike, send: (text: string) => void): boolean {
+  if (e.key !== 'Enter' || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return true
+  if (e.type === 'keydown') {
+    e.preventDefault()
+    send(SHIFT_ENTER)
+  }
+  // keypress would otherwise send its CR too; keyup is harmless
+  return e.type === 'keyup'
+}

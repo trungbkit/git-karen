@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AccentedKeyInput, type KeyLike } from './terminalInput'
+import { AccentedKeyInput, SHIFT_ENTER, shiftEnter, type KeyLike, type ShiftEnterLike } from './terminalInput'
 
 function key(type: string, k: string, keyCode = 65, extra: Partial<KeyLike> = {}): KeyLike {
   return { type, key: k, keyCode, isComposing: false, ctrlKey: false, altKey: false, metaKey: false, ...extra }
@@ -64,5 +64,36 @@ describe('AccentedKeyInput', () => {
     h.input.key(key('keyup', 'a'))
     expect(h.sent).toEqual(['ư'])
     expect(h.prevented()).toBe(0)
+  })
+})
+
+describe('shiftEnter', () => {
+  function ev(type: string, extra: Partial<ShiftEnterLike> = {}) {
+    let prevented = false
+    const e: ShiftEnterLike = {
+      ...key(type, 'Enter', 13),
+      shiftKey: true,
+      preventDefault: () => void (prevented = true),
+      ...extra
+    }
+    return { e, prevented: () => prevented }
+  }
+
+  it('sends ESC CR once for Shift+Enter and keeps xterm from sending CR', () => {
+    const sent: string[] = []
+    const down = ev('keydown')
+    expect(shiftEnter(down.e, (t) => sent.push(t))).toBe(false)
+    expect(down.prevented()).toBe(true)
+    expect(shiftEnter(ev('keypress').e, (t) => sent.push(t))).toBe(false)
+    expect(shiftEnter(ev('keyup').e, (t) => sent.push(t))).toBe(true)
+    expect(sent).toEqual([SHIFT_ENTER])
+  })
+
+  it('leaves Enter and other modified Enters to xterm', () => {
+    const sent: string[] = []
+    for (const extra of [{ shiftKey: false }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { key: 'a' }]) {
+      expect(shiftEnter(ev('keydown', extra).e, (t) => sent.push(t))).toBe(true)
+    }
+    expect(sent).toEqual([])
   })
 })
