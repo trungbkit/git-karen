@@ -44,6 +44,15 @@ pub fn default_shell() -> (String, Vec<String>) {
     (shell, vec!["-l".into()])
 }
 
+/// A UTF-8 locale for the shell when the app's environment names none. An app started from Finder or the Dock gets no
+/// LANG/LC_*, so zsh's line editor would treat each byte of a multibyte character as its own character: Vietnamese
+/// input methods, which erase the previous letter with backspaces and type the accented one, then leave stray bytes
+/// behind. A locale the user (or their rc files) sets still wins.
+fn default_locale(get: impl Fn(&str) -> Option<String>) -> Option<(&'static str, &'static str)> {
+    let set = ["LC_ALL", "LC_CTYPE", "LANG"].iter().any(|v| get(v).is_some_and(|s| !s.is_empty()));
+    (!set && !cfg!(windows)).then_some(("LANG", "en_US.UTF-8"))
+}
+
 /// Decode as much of `pending` as forms complete UTF-8, keeping a trailing partial sequence for the next read.
 fn decode_utf8(pending: &mut Vec<u8>) -> String {
     let mut out = String::new();
@@ -93,6 +102,9 @@ impl PtyManager {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "Karen");
+        if let Some((name, value)) = default_locale(|v| std::env::var(v).ok()) {
+            cmd.env(name, value);
+        }
         let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
@@ -244,6 +256,16 @@ mod tests {
             }
         }
         (out, None)
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn sets_a_utf8_locale_only_when_none_is_set() {
+        assert_eq!(default_locale(|_| None), Some(("LANG", "en_US.UTF-8")));
+        assert_eq!(default_locale(|v| (v == "LANG").then(|| String::new())), Some(("LANG", "en_US.UTF-8")));
+        assert_eq!(default_locale(|v| (v == "LANG").then(|| "vi_VN.UTF-8".into())), None);
+        assert_eq!(default_locale(|v| (v == "LC_CTYPE").then(|| "UTF-8".into())), None);
+        assert_eq!(default_locale(|v| (v == "LC_ALL").then(|| "C".into())), None);
     }
 
     #[test]

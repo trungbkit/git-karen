@@ -7,6 +7,8 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { terminalCommand } from '../keybindings'
 import { ActivityTracker, type Activity } from '../agents/activity'
 import { agentDef, LineTracker, type AgentId } from '../agents/agents'
+import { coalesce } from './coalesce'
+import { AccentedKeyInput } from './terminalInput'
 
 export interface TermMeta {
   key: string
@@ -31,6 +33,8 @@ interface Session {
   el: HTMLDivElement
   ptyId: string | null
   opened: boolean
+  /** Accented text typed by input methods that post key events (see terminalInput.ts) */
+  accented: AccentedKeyInput
   /** Keystrokes typed before the pty finished spawning */
   pending: string
   /** Command line typed once the shell is ready (an agent started from Karen) */
@@ -90,6 +94,14 @@ const byPty = new Map<string, Session>()
 let seq = 0
 let fontSize = 13
 let listening = false
+
+/**
+ * Sends input to a pty in the order it was typed. Each write is its own IPC call and the backend runs calls
+ * concurrently, so a burst could otherwise land shuffled: Vietnamese input methods (Vikey, OpenKey, EVKey...) erase
+ * the letter just typed with backspaces and type the accented one within a millisecond, and a backspace that
+ * overtakes the new letter deletes it. Input typed while a write is in flight goes out, joined, right after it.
+ */
+const writePty = coalesce<string, string>((id, data) => window.term.write(id, data), (a, b) => a + b)
 
 function cssVar(style: CSSStyleDeclaration, name: string): string | undefined {
   const v = style.getPropertyValue(name).trim()
@@ -174,7 +186,7 @@ function armStartup(s: Session, delay: number) {
   s.startupTimer = setTimeout(() => {
     s.startupTimer = null
     if (!s.startup || !s.ptyId) return
-    void window.term.write(s.ptyId, `${s.startup}\r`)
+    void writePty(s.ptyId, `${s.startup}\r`)
     s.startup = null
     // like a keystroke: the echo and the agent's start-up screen are not a turn of work
     s.tracker.input(Date.now())
@@ -271,6 +283,7 @@ export function newSession(repo: string, opts: SessionOptions = {}): string {
     el,
     ptyId: null,
     opened: false,
+    accented: new AccentedKeyInput((text) => term.input(text, true)),
     pending: '',
     startup: opts.agent?.command ?? null,
     startupTimer: null,
@@ -282,9 +295,9 @@ export function newSession(repo: string, opts: SessionOptions = {}): string {
   sessions.set(key, session)
 
   // Keep app-level toggles and tab switching working while the terminal has focus.
-  term.attachCustomKeyEventHandler((e) => !terminalCommand(e))
+  term.attachCustomKeyEventHandler((e) => !terminalCommand(e) && session.accented.key(e))
   term.onData((data) => {
-    if (session.ptyId) void window.term.write(session.ptyId, data)
+    if (session.ptyId) void writePty(session.ptyId, data)
     else if (!session.meta.exited) session.pending += data
     const typed = session.lines.feed(data)
     if (!session.meta.agent) {
@@ -324,6 +337,7 @@ export function attachSession(key: string, container: HTMLElement) {
   if (!s.opened) {
     s.opened = true
     s.term.open(s.el)
+    s.term.textarea?.addEventListener('beforeinput', (e) => s.accented.beforeInput(e), true)
     fitSession(key)
     void spawn(s)
   } else {
@@ -343,7 +357,7 @@ async function spawn(s: Session) {
     s.ptyId = id
     byPty.set(id, s)
     if (s.pending) {
-      void window.term.write(id, s.pending)
+      void writePty(id, s.pending)
       s.pending = ''
     }
     // a shell that prints nothing before its prompt still gets the command

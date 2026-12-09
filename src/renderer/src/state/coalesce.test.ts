@@ -92,4 +92,18 @@ describe('coalesce', () => {
     await request('a', null)
     expect(calls).toBe(2)
   })
+
+  it('keeps a burst of terminal input in typing order', async () => {
+    // a backend that finishes later calls first, as concurrent IPC calls may
+    const received: string[] = []
+    let delay = 30
+    const write = coalesce(
+      (_id: string, data: string) => new Promise<void>((r) => setTimeout(() => (received.push(data), r()), (delay -= 10))),
+      (a: string, b: string) => a + b
+    )
+    // Telex "uw": u, a placeholder, two backspaces, then the accented letter
+    await Promise.all(['u', '\u202f', '\x7f', '\x7f', 'ư'].map((d) => write('pty', d)))
+    expect(received.join('')).toBe('u\u202f\x7f\x7fư')
+    expect(received[0]).toBe('u')
+  })
 })
