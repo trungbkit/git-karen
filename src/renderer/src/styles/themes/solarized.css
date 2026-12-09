@@ -2,7 +2,8 @@
    (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
 @layer themes {
   /* Solarized Light (ethanschoonover.com/solarized): base3/base2 backgrounds, base00/base01 text. */
-  :root[data-theme='solarized'] {
+  :root[data-theme='solarized'],
+  [data-theme-preview='solarized'] {
     --bg-app: #eee8d5;
     --bg-toolbar: #e9e2cc;
     --bg-panel: #fdf6e3;

@@ -1,7 +1,8 @@
 /* Light theme: loaded on demand by ui/themeStyles.ts while it is the active theme. In the `themes` cascade layer
    (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
 @layer themes {
-  :root[data-theme='light'] {
+  :root[data-theme='light'],
+  [data-theme-preview='light'] {
     --bg-app: #f3f4f7;
     --bg-toolbar: #e9ebf0;
     --bg-panel: #ffffff;

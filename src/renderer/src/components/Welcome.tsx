@@ -12,6 +12,7 @@ import { useRovingFocus } from '../ui/roving'
 import appIcon from '../assets/icon.png'
 import '../styles/shell.css'
 import '../styles/home.css'
+import { SeasonalScene } from '../ui/seasonal'
 
 // The last scan, kept while the app runs so switching back to a new tab does not scan again.
 let lastScan: { dirs: string; repos: DiscoveredRepo[] } | null = null
@@ -185,6 +186,7 @@ export function Welcome() {
             <h1 className="home-title">{greeting(new Date().getHours())}</h1>
           </div>
           <span className="grow" />
+          <SeasonalScene className="home-hero-scene" />
           <button className="icon-btn home-hero-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" onClick={() => dispatch(COMMANDS.toggleKeyBindings)}>
             <Icon name="list" size={16} />
           </button>

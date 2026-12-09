@@ -7,7 +7,8 @@ import { IntegrationsSettings } from './IntegrationsSettings'
 import { CliSettings } from './CliSettings'
 import { UpdateSettings } from './UpdateSettings'
 import { AiQuickSetup } from './AiQuickSetup'
-import { ACCENT_PRESETS, parseHex, resolveUiStyle, SYSTEM_ACCENT, THEMES, UI_STYLES } from '../ui/appearance'
+import { ACCENT_PRESETS, parseHex, SYSTEM_ACCENT } from '../ui/appearance'
+import { AppearanceSettings, type LiveKey } from './AppearanceSettings'
 import { AI_CREDENTIALS, credentialInfo, keyProblem, PROVIDER_LABELS } from '../smart/aiKeys'
 import '../styles/detail.css'
 
@@ -36,8 +37,6 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 /** `#abc` as `#aabbcc` (the colour input only takes the long form). */
 const normalizeHex = (c: string) => `#${parseHex(c)!.map((v) => v.toString(16).padStart(2, '0')).join('')}`
 
-/** Shown on the app as soon as they are picked; Save keeps them, closing the dialog otherwise puts the saved ones back. */
-type LiveKey = 'islandLayout' | 'uiStyle' | 'hudGlow' | 'hudGrid' | 'hudScanlines' | 'hudMotion' | 'theme' | 'accentColor'
 
 /** Show live settings on the app without saving them. */
 const preview = (patch: Partial<Pick<Preferences, LiveKey>>) => useStore.setState((s) => ({ prefs: { ...s.prefs, ...patch } }))
@@ -176,6 +175,8 @@ export function PreferencesModal() {
     hudGrid: prefs.hudGrid,
     hudScanlines: prefs.hudScanlines,
     hudMotion: prefs.hudMotion,
+    xmasSnow: prefs.xmasSnow,
+    xmasDecor: prefs.xmasDecor,
     theme: prefs.theme,
     accentColor: prefs.accentColor
   })
@@ -303,123 +304,7 @@ export function PreferencesModal() {
           )}
           {section === 'ui' && (
             <>
-              <div className="row2">
-                <Field label="Theme" hint={draft.theme === 'system' ? 'Dark or Light, following the system setting as it changes.' : undefined}>
-                  <select value={draft.theme} onChange={(e) => set('theme', e.target.value as Preferences['theme'])}>
-                    <option value="system">Match system (Dark / Light)</option>
-                    {THEMES.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Date format">
-                  <select value={draft.dateFormat} onChange={(e) => set('dateFormat', e.target.value as Preferences['dateFormat'])}>
-                    <option value="relative">Relative (2 hours ago)</option>
-                    <option value="absolute">Absolute (date and time)</option>
-                  </select>
-                </Field>
-              </div>
-              <div className="field">
-                <span className="field-label" id="layout-label">
-                  Layout
-                </span>
-                <div className="layout-options" role="group" aria-labelledby="layout-label">
-                  {([false, true] as const).map((island) => (
-                    <button key={String(island)} type="button" className={`layout-option${draft.islandLayout === island ? ' selected' : ''}`} aria-pressed={draft.islandLayout === island} onClick={() => setLive('islandLayout', island)}>
-                      <span className={`layout-preview${island ? ' island' : ''}`}>
-                        <i className="lp-bar" />
-                        <i className="lp-bar" />
-                        <span className="lp-cols">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                        <i className="lp-bar" />
-                      </span>
-                      {island ? 'Island' : 'Classic'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="field">
-                <span className="field-label" id="ui-style-label">
-                  UI style
-                </span>
-                <div className="layout-options" role="group" aria-labelledby="ui-style-label">
-                  {UI_STYLES.map((s) => {
-                    const on = resolveUiStyle(draft.uiStyle) === s.id
-                    return (
-                      <button key={s.id} type="button" className={`layout-option${on ? ' selected' : ''}`} aria-pressed={on} onClick={() => setLive('uiStyle', s.id)}>
-                        <span className={`layout-preview style-${s.id}`}>
-                          <i className="lp-bar">
-                            <i className="lp-dots" />
-                          </i>
-                          <i className="lp-bar" />
-                          <span className="lp-cols">
-                            <i>
-                              <b />
-                              <b />
-                              <b />
-                            </i>
-                            <i />
-                            <i />
-                          </span>
-                          <i className="lp-bar" />
-                        </span>
-                        {s.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                <span className="hint">{UI_STYLES.find((s) => s.id === resolveUiStyle(draft.uiStyle))?.hint} Works with any theme and layout.</span>
-              </div>
-              {resolveUiStyle(draft.uiStyle) === 'hud' && (
-                <div className="field hud-effects">
-                  {(draft.theme !== 'hud' || draft.accentColor !== '') && (
-                    <div className="hud-pair">
-                      <span>The HUD style is drawn for the HUD theme: a near-black blue ground with a cyan signal accent.</span>
-                      <button
-                        type="button"
-                        className="btn small primary"
-                        onClick={() => {
-                          setLive('theme', 'hud')
-                          setLive('accentColor', '')
-                        }}
-                      >
-                        Use HUD colors
-                      </button>
-                    </div>
-                  )}
-                  <span className="field-label" id="hud-glow-label">
-                    HUD effects
-                  </span>
-                  <div className="hud-effects-row">
-                    <span>Glow</span>
-                    <div className="seg" role="group" aria-labelledby="hud-glow-label">
-                      {(['off', 'subtle', 'strong'] as const).map((g) => (
-                        <button key={g} type="button" className={draft.hudGlow === g ? 'on' : ''} aria-pressed={draft.hudGlow === g} onClick={() => setLive('hudGlow', g)}>
-                          {g[0].toUpperCase() + g.slice(1)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <label className="check">
-                    <input type="checkbox" checked={draft.hudGrid} onChange={(e) => setLive('hudGrid', e.target.checked)} />
-                    Grid behind the graph and panels
-                  </label>
-                  <label className="check">
-                    <input type="checkbox" checked={draft.hudScanlines} onChange={(e) => setLive('hudScanlines', e.target.checked)} />
-                    Scanlines over the window
-                  </label>
-                  <label className="check">
-                    <input type="checkbox" checked={draft.hudMotion} onChange={(e) => setLive('hudMotion', e.target.checked)} />
-                    Motion: a sweep on the selected commit, HEAD's label breathing
-                  </label>
-                  <span className="hint">Glow marks only what is live: HEAD, focus and running work. Motion also stops when the system asks to reduce motion.</span>
-                </div>
-              )}
+              <AppearanceSettings draft={draft} setLive={setLive} />
               <div className="field">
                 <span className="field-label" id="accent-label">
                   Accent color
@@ -458,6 +343,15 @@ export function PreferencesModal() {
                   />
                 </div>
                 <span className="hint">Buttons, selection, focus rings and links. Text on accent buttons switches to dark when the color is light.</span>
+              </div>
+              <div className="row2">
+                <Field label="Date format">
+                  <select value={draft.dateFormat} onChange={(e) => set('dateFormat', e.target.value as Preferences['dateFormat'])}>
+                    <option value="relative">Relative (2 hours ago)</option>
+                    <option value="absolute">Absolute (date and time)</option>
+                  </select>
+                </Field>
+                <span />
               </div>
               <div className="row2">
                 <Field label="Font size (px)">{num('fontSize', 10, 20)}</Field>

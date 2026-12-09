@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accentVars, fontStack, hudDataset, parseHex, resolveAccent, resolveTheme, resolveUiStyle, rowHeight, schemeOf, SYSTEM_ACCENT, textOn } from './appearance'
+import { accentVars, LOOKS, lookPrefs, matchLook, THEMES, UI_STYLES, fontStack, hudDataset, parseHex, resolveAccent, resolveTheme, resolveUiStyle, rowHeight, schemeOf, SYSTEM_ACCENT, textOn } from './appearance'
 
 describe('themes', () => {
   it('follows the system setting for "system" and keeps a chosen theme', () => {
@@ -8,12 +8,36 @@ describe('themes', () => {
     expect(resolveTheme('nord', false)).toBe('nord')
     expect(resolveTheme('solarized', true)).toBe('solarized')
     expect(resolveTheme('hud', false)).toBe('hud')
+    expect(resolveTheme('christmas', false)).toBe('christmas')
     // a value saved by a newer version falls back to dark
     expect(resolveTheme('unknown' as never, true)).toBe('dark')
   })
 
   it('knows which themes are light', () => {
-    expect([schemeOf('dark'), schemeOf('light'), schemeOf('nord'), schemeOf('solarized'), schemeOf('hud')]).toEqual(['dark', 'light', 'dark', 'light', 'dark'])
+    expect([schemeOf('dark'), schemeOf('light'), schemeOf('nord'), schemeOf('solarized'), schemeOf('hud'), schemeOf('christmas')]).toEqual(['dark', 'light', 'dark', 'light', 'dark', 'dark'])
+  })
+})
+
+describe('looks', () => {
+  it('are made of known themes and styles, each combination once', () => {
+    for (const l of LOOKS) {
+      expect(l.theme === 'system' || THEMES.some((t) => t.id === l.theme)).toBe(true)
+      expect(UI_STYLES.some((s) => s.id === l.uiStyle)).toBe(true)
+    }
+    const combos = LOOKS.map((l) => `${l.theme}/${l.uiStyle}/${l.islandLayout}`)
+    expect(new Set(combos).size).toBe(combos.length)
+    expect(new Set(LOOKS.map((l) => l.id)).size).toBe(LOOKS.length)
+  })
+
+  it('finds the look the preferences make up', () => {
+    for (const l of LOOKS) expect(matchLook({ ...lookPrefs(l) } as never)?.id).toBe(l.id)
+    expect(matchLook({ theme: 'nord', uiStyle: 'hud', islandLayout: false })).toBeUndefined()
+    // a style saved by a newer version counts as the default style
+    expect(matchLook({ theme: 'dark', uiStyle: 'future' as never, islandLayout: false })?.id).toBe('dark')
+  })
+
+  it('turns the Christmas effects on with its look', () => {
+    expect(lookPrefs(LOOKS.find((l) => l.id === 'christmas')!)).toMatchObject({ theme: 'christmas', xmasSnow: true, xmasDecor: true })
   })
 })
 

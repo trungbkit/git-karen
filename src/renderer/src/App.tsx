@@ -31,6 +31,7 @@ import { AskPassDialog } from './components/AskPassDialog'
 import { useAskPassEvents } from './state/askpass'
 import { useFileDragHint, useOpenRequests } from './actions/openActions'
 import { applyAppearance, fontStack } from './ui/appearance'
+import { SeasonalOverlay } from './ui/seasonal'
 import { syncWindowBackground, useSystemAppearance, useWindowActive } from './ui/systemAppearance'
 // installs the explained git error toasts (with fixes) into the store's `run`
 import './actions/errorActions'
@@ -49,6 +50,7 @@ export function App() {
   const hudGrid = useStore((s) => s.prefs.hudGrid)
   const hudScanlines = useStore((s) => s.prefs.hudScanlines)
   const hudMotion = useStore((s) => s.prefs.hudMotion)
+  const xmasDecor = useStore((s) => s.prefs.xmasDecor)
   const fontSize = useStore((s) => s.prefs.fontSize)
   const uiFont = useStore((s) => s.prefs.uiFont)
   const monoFont = useStore((s) => s.prefs.monoFont)
@@ -71,14 +73,14 @@ export function App() {
     // 'system' follows the OS setting live: the media query fires when it changes
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      void applyAppearance({ theme, accentColor, density, uiStyle, hudGlow, hudGrid, hudScanlines, hudMotion }, mq.matches, system).then(
+      void applyAppearance({ theme, accentColor, density, uiStyle, hudGlow, hudGrid, hudScanlines, hudMotion, xmasDecor }, mq.matches, system).then(
         (applied) => applied && syncWindowBackground()
       )
     }
     apply()
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme, accentColor, density, uiStyle, hudGlow, hudGrid, hudScanlines, hudMotion, system])
+  }, [theme, accentColor, density, uiStyle, hudGlow, hudGrid, hudScanlines, hudMotion, xmasDecor, system])
 
   useEffect(() => {
     document.documentElement.style.setProperty('--font-size', `${fontSize}px`)
@@ -180,6 +182,7 @@ export function App() {
       </ErrorBoundary>
       <ContextMenuHost />
       <Toasts />
+      <SeasonalOverlay />
       {draggingFiles && (
         <div className="drop-hint">
           <span>Drop a folder or file to open its repository</span>

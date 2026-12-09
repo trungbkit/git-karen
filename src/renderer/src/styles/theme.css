@@ -8,7 +8,9 @@
 @layer tokens, themes;
 
 @layer tokens {
-  :root {
+  /* [data-theme-preview]: an element (a look's preview in Preferences) that shows a theme other than the one applied */
+  :root,
+  [data-theme-preview='dark'] {
     --bg-app: #16181d;
     --bg-toolbar: #1f2229;
     --bg-panel: #1c1f25;

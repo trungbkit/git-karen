@@ -2,7 +2,8 @@
    (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
 @layer themes {
   /* Nord (nordtheme.com): polar night backgrounds, snow storm text, frost accent, aurora status colours. */
-  :root[data-theme='nord'] {
+  :root[data-theme='nord'],
+  [data-theme-preview='nord'] {
     --bg-app: #2a303b;
     --bg-toolbar: #323946;
     --bg-panel: #2e3440;

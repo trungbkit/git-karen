@@ -3,7 +3,8 @@
 @layer themes {
   /* HUD: near-black blue ground, one cyan signal accent, cool grey-blue text. Made for the HUD UI style (styles/hud.css) but
      works with any style. */
-  :root[data-theme='hud'] {
+  :root[data-theme='hud'],
+  [data-theme-preview='hud'] {
     --bg-app: #070b10;
     --bg-toolbar: #0a0f15;
     --bg-panel: #0b1118;

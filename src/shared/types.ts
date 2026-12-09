@@ -442,6 +442,10 @@ export interface Preferences {
   hudScanlines: boolean
   /** HUD style only: pulses and sweeps (always off when the system asks to reduce motion) */
   hudMotion: boolean
+  /** Christmas theme only: falling snow and Santa's sleigh (always off when the system asks to reduce motion) */
+  xmasSnow: boolean
+  /** Christmas theme only: lights, snow on the status bar, the winter scene, a star on HEAD and candy-cane scrollbars */
+  xmasDecor: boolean
   autoFetchMinutes: number
   defaultBranchName: string
   /** Commits in the graph's first page, and in each page loaded when scrolling to its end */
@@ -516,7 +520,7 @@ export interface Preferences {
   autoUpdate: boolean
 }
 
-export type ThemeName = 'dark' | 'light' | 'nord' | 'solarized' | 'hud'
+export type ThemeName = 'dark' | 'light' | 'nord' | 'solarized' | 'hud' | 'christmas'
 
 export type UiStyle = 'default' | 'macos' | 'hud'
 
@@ -552,6 +556,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   hudGrid: true,
   hudScanlines: false,
   hudMotion: true,
+  xmasSnow: true,
+  xmasDecor: true,
   autoFetchMinutes: 1,
   defaultBranchName: 'main',
   commitLimit: 2000,

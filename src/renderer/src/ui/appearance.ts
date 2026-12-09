@@ -12,7 +12,8 @@ export const THEMES: { id: ThemeName; label: string; scheme: Scheme }[] = [
   { id: 'light', label: 'Light', scheme: 'light' },
   { id: 'nord', label: 'Nord', scheme: 'dark' },
   { id: 'solarized', label: 'Solarized Light', scheme: 'light' },
-  { id: 'hud', label: 'HUD', scheme: 'dark' }
+  { id: 'hud', label: 'HUD', scheme: 'dark' },
+  { id: 'christmas', label: 'Christmas', scheme: 'dark' }
 ]
 
 /** UI styles: Karen's own look, controls, menus and lists after native macOS apps (styles/macos.css), or a HUD (styles/hud.css); ui/themeStyles.ts loads the sheets. */
@@ -21,6 +22,51 @@ export const UI_STYLES: { id: UiStyle; label: string; hint: string }[] = [
   { id: 'macos', label: 'macOS', hint: 'Restyles controls, menus and lists after native macOS apps.' },
   { id: 'hud', label: 'HUD', hint: 'Cut corners, monospaced labels, thin lines and a glow on what is live. Pairs best with the HUD theme.' }
 ]
+
+/**
+ * Looks: a theme, a UI style and a layout that go together, offered as one choice in Preferences. Theme, style and layout
+ * stay separate preferences (Customize mixes them freely); a look only sets them, and `extra` turns on its effects.
+ * The accent colour is not part of a look.
+ */
+export interface Look {
+  id: string
+  label: string
+  hint: string
+  theme: Preferences['theme']
+  uiStyle: UiStyle
+  islandLayout: boolean
+  extra?: Partial<Preferences>
+}
+
+export const LOOKS: Look[] = [
+  { id: 'karen', label: 'Karen', hint: "Karen's own controls, dark or light following the system.", theme: 'system', uiStyle: 'default', islandLayout: false },
+  { id: 'dark', label: 'Dark', hint: "Karen's own controls on the dark theme.", theme: 'dark', uiStyle: 'default', islandLayout: false },
+  { id: 'light', label: 'Light', hint: "Karen's own controls on the light theme.", theme: 'light', uiStyle: 'default', islandLayout: false },
+  { id: 'macos', label: 'macOS', hint: 'Controls, menus and lists after native macOS apps, floating panels, dark or light following the system.', theme: 'system', uiStyle: 'macos', islandLayout: true },
+  { id: 'nord', label: 'Nord', hint: 'Polar-night blues with a frost accent, floating panels.', theme: 'nord', uiStyle: 'default', islandLayout: true },
+  { id: 'solarized', label: 'Solarized', hint: 'Solarized Light: warm paper tones and muted accents.', theme: 'solarized', uiStyle: 'default', islandLayout: false },
+  { id: 'hud', label: 'HUD', hint: 'A heads-up display: cut corners, monospaced labels and a cyan glow on near-black.', theme: 'hud', uiStyle: 'hud', islandLayout: false },
+  {
+    id: 'christmas',
+    label: 'Christmas',
+    hint: 'Pine green and holly red, with falling snow, lights, a winter scene and Santa passing by.',
+    theme: 'christmas',
+    uiStyle: 'default',
+    islandLayout: false,
+    extra: { xmasSnow: true, xmasDecor: true }
+  }
+]
+
+/** The look the preferences make up, or undefined for a combination of one's own. */
+export function matchLook(prefs: Pick<Preferences, 'theme' | 'uiStyle' | 'islandLayout'>): Look | undefined {
+  const style = resolveUiStyle(prefs.uiStyle)
+  return LOOKS.find((l) => l.theme === prefs.theme && l.uiStyle === style && l.islandLayout === Boolean(prefs.islandLayout))
+}
+
+/** The preferences picking a look sets. */
+export function lookPrefs(look: Look): Partial<Preferences> {
+  return { theme: look.theme, uiStyle: look.uiStyle, islandLayout: look.islandLayout, ...look.extra }
+}
 
 /** The HUD style's effect preferences. */
 export type HudPrefs = Pick<Preferences, 'hudGlow' | 'hudGrid' | 'hudScanlines' | 'hudMotion'>
@@ -123,7 +169,7 @@ let applying = 0
  * overtook this one, which then applied nothing.
  */
 export async function applyAppearance(
-  prefs: Pick<Preferences, 'theme' | 'accentColor' | 'density' | 'uiStyle'> & Partial<HudPrefs>,
+  prefs: Pick<Preferences, 'theme' | 'accentColor' | 'density' | 'uiStyle'> & Partial<HudPrefs> & Partial<Pick<Preferences, 'xmasDecor'>>,
   systemDark: boolean,
   system?: SystemAppearance
 ): Promise<boolean> {
@@ -139,6 +185,7 @@ export async function applyAppearance(
   root.dataset.density = prefs.density
   root.dataset.uiStyle = uiStyle
   Object.assign(root.dataset, hudDataset(prefs))
+  root.dataset.xmasDecor = String(prefs.xmasDecor ?? true)
   root.dataset.contrast = system?.increaseContrast ? 'more' : 'normal'
   root.dataset.reduceTransparency = String(Boolean(system?.reduceTransparency))
   root.style.setProperty('--row-h', `${rowHeight(prefs.density)}px`)

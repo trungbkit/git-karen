@@ -10,7 +10,8 @@ const THEME_SHEETS: Partial<Record<ThemeName, Loader>> = {
   light: () => import('../styles/themes/light.css'),
   nord: () => import('../styles/themes/nord.css'),
   solarized: () => import('../styles/themes/solarized.css'),
-  hud: () => import('../styles/themes/hud.css')
+  hud: () => import('../styles/themes/hud.css'),
+  christmas: () => import('../styles/themes/christmas.css')
 }
 
 const STYLE_SHEETS: Partial<Record<UiStyle, Loader>> = {
@@ -35,6 +36,11 @@ function load(loader: Loader | undefined): Promise<void> {
     loads.set(loader, p)
   }
   return p
+}
+
+/** Load every theme's sheet, for the looks' previews in Preferences (each shows its theme through data-theme-preview). */
+export function loadAllThemeSheets(): Promise<void> {
+  return Promise.all(Object.values(THEME_SHEETS).map((l) => load(l))).then(() => undefined)
 }
 
 /** Load the sheets of a theme and a UI style (already loaded ones resolve at once). */

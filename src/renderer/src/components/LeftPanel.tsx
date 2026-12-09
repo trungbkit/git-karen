@@ -27,6 +27,7 @@ import { PullRequestsSection } from './PullRequestList'
 import { ActionsSection } from './ActionsList'
 import { useRovingFocus } from '../ui/roving'
 import '../styles/shell.css'
+import { SeasonalScene } from '../ui/seasonal'
 
 type SectionId = 'local' | 'remote' | 'tags' | 'stashes' | 'submodules' | 'worktrees'
 
@@ -291,6 +292,7 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
           {repo.worktrees.length === 0 && <Empty>No worktrees</Empty>}
         </Section>
       </div>
+      <SeasonalScene />
       <div className="lp-footer">
         <button className="btn ghost small" onClick={() => s.setModal({ kind: 'gitflow' })} title="Gitflow">
           <Icon name="gitflow" size={13} /> Gitflow

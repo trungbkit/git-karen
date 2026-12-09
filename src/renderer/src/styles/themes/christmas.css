@@ -1,0 +1,193 @@
+/* Christmas theme: loaded on demand by ui/themeStyles.ts while it is the active theme. In the `themes` cascade layer
+   (declared in theme.css), so the UI styles and the increase-contrast tokens win over it whatever order the files load in. */
+@layer themes {
+  /* Christmas: deep pine-green night, warm snow-white text, holly-red accent, star-gold and candle tones for status. */
+  :root[data-theme='christmas'],
+  [data-theme-preview='christmas'] {
+    --bg-app: #0e1a15;
+    --bg-toolbar: #13231c;
+    --bg-panel: #11201a;
+    --bg-panel-2: #172a22;
+    --bg-panel-3: #1e342a;
+    --bg-input: rgba(0, 0, 0, 0.25);
+    --bg-hover: rgba(246, 240, 228, 0.05);
+    --bg-selected: rgba(214, 64, 78, 0.22);
+    --bg-selected-strong: rgba(214, 64, 78, 0.38);
+    --border: rgba(246, 240, 228, 0.08);
+    --border-strong: rgba(246, 240, 228, 0.17);
+    --overlay: rgba(4, 10, 7, 0.62);
+
+    --text: #f6f0e4;
+    --text-secondary: rgba(246, 240, 228, 0.64);
+    --text-disabled: rgba(246, 240, 228, 0.38);
+    --text-accent: #f2939b;
+    --text-inverse: #0e1a15;
+
+    --accent: #d6404e;
+    --on-accent: #ffffff;
+    --on-solid: #0e1a15;
+    --success: #6fcf8a;
+    --warning: #e9bd52;
+    --danger: #ff7a66;
+    --info: #8cc8e8;
+
+    --diff-add-bg: rgba(111, 207, 138, 0.13);
+    --diff-add-strong: rgba(111, 207, 138, 0.3);
+    --diff-del-bg: rgba(255, 122, 102, 0.13);
+    --diff-del-strong: rgba(255, 122, 102, 0.3);
+    --diff-meta-bg: rgba(233, 189, 82, 0.1);
+    --stats-added: #58b574;
+    --stats-deleted: #e0624f;
+    --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45);
+    --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.55);
+    --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.6);
+
+    /* ornaments on the tree: red, gold, green, snow, berry, silver-blue, candle, mint, cranberry, plum */
+    --lane-0: #e5505d;
+    --lane-1: #e9bd52;
+    --lane-2: #6fcf8a;
+    --lane-3: #8cc8e8;
+    --lane-4: #f08a4b;
+    --lane-5: #c58ae0;
+    --lane-6: #f2939b;
+    --lane-7: #3fb6a0;
+    --lane-8: #e8dcc0;
+    --lane-9: #b5d86a;
+
+    --term-bg: #0b1511;
+    --term-fg: #ece5d6;
+    --term-cursor: #d6404e;
+    --term-selection: rgba(214, 64, 78, 0.3);
+    --term-black: #1e342a;
+    --term-red: #e5505d;
+    --term-green: #6fcf8a;
+    --term-yellow: #e9bd52;
+    --term-blue: #7fb4e0;
+    --term-magenta: #c58ae0;
+    --term-cyan: #5fc4b4;
+    --term-white: #ece5d6;
+    --term-bright-black: #4d6a5c;
+    --term-bright-red: #f27b85;
+    --term-bright-green: #93e0a8;
+    --term-bright-yellow: #f3d27f;
+    --term-bright-blue: #a7cdef;
+    --term-bright-magenta: #d9ace9;
+    --term-bright-cyan: #8ad9cc;
+    --term-bright-white: #fffaf0;
+    color-scheme: dark;
+
+    /* decorations (ui/christmas/, the rules below) */
+    --xmas-snow: #eef4f7;
+    --xmas-snow-shade: #c3d4dd;
+    --xmas-red: #d93a48;
+    --xmas-gold: #f3c650;
+    --xmas-blue: #4f95dc;
+    --xmas-pink: #f28db2;
+    --xmas-green-1: #3a9a5a;
+    --xmas-green-2: #2e844c;
+    --xmas-green-3: #236e3e;
+    --xmas-trunk: #7a4a2a;
+    --xmas-fur: #9a6338;
+    --xmas-ink: #1b2420;
+    --xmas-skin: #f3c6a5;
+    --xmas-cheek: #ec9a8e;
+    --xmas-carrot: #f08a3c;
+    /* a string of lights; the second row of the sprite swaps the colours */
+    --xmas-lights: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='28'><g fill='none' stroke='%2346604f' stroke-width='1.2'><path d='M0 3 Q12 8 24 3 Q36 8 48 3'/><path d='M0 17 Q12 22 24 17 Q36 22 48 17'/></g><g fill='%23435448'><rect x='4.7' y='4.4' width='2.6' height='2.4'/><rect x='16.7' y='4.4' width='2.6' height='2.4'/><rect x='28.7' y='4.4' width='2.6' height='2.4'/><rect x='40.7' y='4.4' width='2.6' height='2.4'/><rect x='4.7' y='18.4' width='2.6' height='2.4'/><rect x='16.7' y='18.4' width='2.6' height='2.4'/><rect x='28.7' y='18.4' width='2.6' height='2.4'/><rect x='40.7' y='18.4' width='2.6' height='2.4'/></g><g opacity='0.3'><circle cx='6' cy='9.6' r='4.6' fill='%23ff5a64'/><circle cx='18' cy='9.6' r='4.6' fill='%23ffd060'/><circle cx='30' cy='9.6' r='4.6' fill='%236fe08f'/><circle cx='42' cy='9.6' r='4.6' fill='%236fb6ff'/><circle cx='6' cy='23.6' r='4.6' fill='%236fb6ff'/><circle cx='18' cy='23.6' r='4.6' fill='%23ff5a64'/><circle cx='30' cy='23.6' r='4.6' fill='%23ffd060'/><circle cx='42' cy='23.6' r='4.6' fill='%236fe08f'/></g><ellipse cx='6' cy='9.6' rx='2.2' ry='3' fill='%23ff5a64'/><ellipse cx='18' cy='9.6' rx='2.2' ry='3' fill='%23ffd060'/><ellipse cx='30' cy='9.6' rx='2.2' ry='3' fill='%236fe08f'/><ellipse cx='42' cy='9.6' rx='2.2' ry='3' fill='%236fb6ff'/><ellipse cx='6' cy='23.6' rx='2.2' ry='3' fill='%236fb6ff'/><ellipse cx='18' cy='23.6' rx='2.2' ry='3' fill='%23ff5a64'/><ellipse cx='30' cy='23.6' rx='2.2' ry='3' fill='%23ffd060'/><ellipse cx='42' cy='23.6' rx='2.2' ry='3' fill='%236fe08f'/></svg>");
+  }
+}
+
+/* Decorations, while the theme is on with its decorations (data-xmas-decor, set by ui/appearance.ts). Outside the theme
+   layer so they sit on top of the shell's own rules. The pictures in data URIs carry their own colours. */
+
+/* a string of lights along the top of the toolbar and the welcome screen; the second sprite row swaps the colours */
+@keyframes xmas-twinkle { 0%, 49.9% { background-position: 0 0; } 50%, 100% { background-position: 0 -14px; } }
+:root[data-theme='christmas'][data-xmas-decor='true'] :is(.toolbar, .home-page)::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 1; pointer-events: none;
+  background: var(--xmas-lights) repeat-x 0 0 / 48px 28px;
+  animation: xmas-twinkle 1.6s infinite;
+}
+:root[data-theme='christmas'][data-xmas-decor='true'] .home-page { position: relative; }
+
+/* snow lying on the status bar */
+:root[data-theme='christmas'][data-xmas-decor='true'] .status-bar { position: relative; }
+:root[data-theme='christmas'][data-xmas-decor='true'] .status-bar::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -7px; height: 8px; z-index: 6; pointer-events: none;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='8'><path d='M0 8 V5 Q5 1.5 11 4 Q17 6.5 23 3.5 Q31 0 39 3.5 Q46 6 52 3 Q57 1.5 60 5 V8 Z' fill='%23eef4f7'/></svg>") repeat-x 0 0 / 60px 8px;
+}
+
+/* HEAD's label wears a star */
+:root[data-theme='christmas'][data-xmas-decor='true'] .g-ref.is-active::before {
+  content: '\2605'; color: var(--xmas-gold); font-size: 10px; line-height: 1; text-shadow: 0 0 6px color-mix(in srgb, var(--xmas-gold) 70%, transparent);
+}
+
+/* candy-cane scrollbars */
+:root[data-theme='christmas'][data-xmas-decor='true'] ::-webkit-scrollbar-thumb {
+  background-color: var(--xmas-snow);
+  background-image: repeating-linear-gradient(135deg, var(--xmas-red) 0 4px, var(--xmas-snow) 4px 8px);
+  background-clip: padding-box; border: 2px solid transparent; border-radius: 5px; opacity: 0.8;
+}
+
+/* the look's preview in Preferences gets the lights too */
+.look-preview[data-theme-preview='christmas'] .lp-bar:first-child { height: 9px; background: var(--xmas-lights) repeat-x 0 0 / 18px 10.5px, var(--bg-app); }
+
+/* the winter scene (ui/christmas/ChristmasScene.tsx): at the foot of the left panel and in the welcome screen's header */
+.xmas-scene { flex: none; pointer-events: none; }
+.xmas-scene svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.panel-left .xmas-scene {
+  height: 96px; overflow: hidden; border-top: 1px solid var(--border);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--xmas-blue) 8%, transparent), transparent 75%);
+}
+.home-hero-scene { width: 250px; height: 104px; margin: -30px 0 -14px; overflow: hidden; border-radius: 0 0 10px 10px; }
+
+.xs-flake { fill: none; stroke: var(--xmas-snow); stroke-width: 0.8; stroke-linecap: round; opacity: 0.7; }
+.xs-snow { fill: var(--xmas-snow); }
+.xs-snow-shade { fill: var(--xmas-snow-shade); }
+.xs-trunk { fill: var(--xmas-trunk); }
+.xs-tree-1 { fill: var(--xmas-green-1); }
+.xs-tree-2 { fill: var(--xmas-green-2); }
+.xs-tree-3 { fill: var(--xmas-green-3); }
+.xs-tree-snow { fill: none; stroke: var(--xmas-snow); stroke-width: 1.6; stroke-linecap: round; opacity: 0.9; }
+.xs-garland { fill: none; stroke: var(--xmas-gold); stroke-width: 0.9; stroke-dasharray: 1.5 1.5; opacity: 0.9; }
+.xs-red { fill: var(--xmas-red); }
+.xs-gold { fill: var(--xmas-gold); }
+.xs-blue { fill: var(--xmas-blue); }
+.xs-pink { fill: var(--xmas-pink); }
+.xs-bow-red { fill: var(--xmas-red); }
+.xs-bow-gold { fill: var(--xmas-gold); }
+.xs-star { fill: var(--xmas-gold); filter: drop-shadow(0 0 3px var(--xmas-gold)); }
+.xs-ink { fill: var(--xmas-ink); }
+.xs-skin { fill: var(--xmas-skin); }
+.xs-cheek { fill: var(--xmas-cheek); }
+.xs-carrot { fill: var(--xmas-carrot); }
+.xs-mouth { fill: none; stroke: var(--xmas-ink); stroke-width: 0.8; stroke-linecap: round; }
+.xs-stick { fill: none; stroke: var(--xmas-trunk); stroke-width: 1.4; stroke-linecap: round; }
+.xs-sleeve { fill: none; stroke: var(--xmas-red); stroke-width: 4.5; stroke-linecap: round; }
+.xs-mitten { fill: var(--xmas-ink); }
+.xs-buckle { fill: none; stroke: var(--xmas-gold); stroke-width: 1; }
+
+@keyframes xmas-blink { from { opacity: 1; } to { opacity: 0.35; } }
+@keyframes xmas-wave { from { transform: rotate(-12deg); } to { transform: rotate(14deg); } }
+@keyframes xmas-glow { from { filter: drop-shadow(0 0 2px var(--xmas-gold)); } to { filter: drop-shadow(0 0 5px var(--xmas-gold)); } }
+.xs-ornament { animation: xmas-blink 1.2s ease-in-out infinite alternate; }
+.xs-star { animation: xmas-glow 1.8s ease-in-out infinite alternate; }
+.xs-wave { transform-origin: 215px 67px; animation: xmas-wave 0.9s ease-in-out infinite alternate; }
+
+/* falling snow and the sleigh (ui/christmas/ChristmasDecor.tsx): over the window, under dialogs (100) and menus */
+.xmas-snowfall { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 90; pointer-events: none; }
+@keyframes xmas-sleigh { 0% { transform: translate(100vw, 2px); } 22% { transform: translate(-150px, 12px); } 100% { transform: translate(-150px, 12px); } }
+@keyframes xmas-bob { from { translate: 0 0; } to { translate: 0 -4px; } }
+.xmas-sleigh { position: fixed; top: 0; left: 0; z-index: 91; pointer-events: none; transform: translate(100vw, 0); animation: xmas-sleigh 75s linear 5s infinite; }
+.xmas-sleigh svg { display: block; animation: xmas-bob 0.7s ease-in-out infinite alternate; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.4)); }
+.xs-rein { fill: none; stroke: var(--xmas-gold); stroke-width: 0.8; opacity: 0.85; }
+.xs-antler { fill: none; stroke: var(--xmas-snow-shade); stroke-width: 1.1; stroke-linecap: round; }
+.xs-leg { fill: none; stroke: var(--xmas-fur); stroke-width: 1.6; stroke-linecap: round; }
+.xs-fur { fill: var(--xmas-fur); }
+.xs-nose { fill: var(--xmas-red); filter: drop-shadow(0 0 3px var(--xmas-red)); }
+.xs-runner { fill: none; stroke: var(--xmas-gold); stroke-width: 1.6; stroke-linecap: round; }
+.xs-sack { fill: var(--xmas-trunk); }
+.xs-buckle-line { fill: none; stroke: var(--xmas-gold); stroke-width: 1.2; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='christmas'] :is(.toolbar, .home-page)::before, .xs-ornament, .xs-star, .xs-wave { animation: none; }
+}
