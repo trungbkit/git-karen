@@ -110,7 +110,7 @@ const aiCall = <T>(method: string, ...args: unknown[]) => call<T>('ai_call', { m
 const ai: AiApi = {
   status: () => aiCall('status'),
   update: (settings, secrets) => aiCall('update', settings ?? null, secrets ?? null),
-  complete: (prompt, maxTokens, model) => aiCall('complete', prompt, maxTokens ?? null, model ?? null),
+  complete: (prompt, maxTokens, model, effort) => aiCall('complete', prompt, maxTokens ?? null, model ?? null, effort || null),
   verify: (credential, secret) => aiCall('verify', credential, secret ?? null)
 }
 

@@ -56,7 +56,7 @@ export function AiReportView({ repo, task }: { repo: RepoTab; task: AiTask }) {
     let pending = reports.get(key)
     if (!pending) {
       setState({ kind: 'running', label: 'Starting' })
-      const options = composes ? { model: choice.model, notes: choice.notes } : {}
+      const options = composes ? { model: choice.model, effort: choice.effort, notes: choice.notes } : {}
       pending = start(repo.path, task, (label) => live() && setState({ kind: 'running', label }), options)
       reports.set(key, pending)
       // a failure is not worth keeping: the next visit tries again

@@ -1,7 +1,16 @@
-// Model picker and "your instructions" box shown before an AI task runs (conflict resolution, pull request review).
+// Model and effort pickers and "your instructions" box shown before an AI task runs (conflict resolution, pull request review).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AiStatus } from '@shared/types'
-import { initialModel, modelOptions, rememberedModel, rememberModel } from '../smart/aiTask'
+import type { AiEffort, AiStatus } from '@shared/types'
+import {
+  EFFORT_OPTIONS,
+  initialModel,
+  modelOptions,
+  rememberedEffort,
+  rememberEffort,
+  rememberedModel,
+  rememberModel,
+  supportsEffort
+} from '../smart/aiTask'
 
 const CUSTOM = '\0custom'
 
@@ -10,6 +19,9 @@ export interface AiTaskChoice {
   /** Empty until the AI status is known (or when no provider is connected): the backend then uses the configured model */
   model: string
   setModel(model: string): void
+  /** The effort to ask for: always empty when the active provider has no effort setting */
+  effort: AiEffort
+  setEffort(effort: AiEffort): void
   notes: string
   setNotes(notes: string): void
   /** Read the AI status again, e.g. after a provider was connected */
@@ -19,6 +31,7 @@ export interface AiTaskChoice {
 export function useAiTaskChoice(): AiTaskChoice {
   const [status, setStatus] = useState<AiStatus | null>(null)
   const [model, setModelState] = useState('')
+  const [effort, setEffortState] = useState<AiEffort>(rememberedEffort)
   const [notes, setNotes] = useState('')
   /** The provider `model` was picked for; another provider (changed in Preferences) starts over */
   const provider = useRef<string | null>(null)
@@ -46,7 +59,11 @@ export function useAiTaskChoice(): AiTaskChoice {
     setModelState(m)
     rememberModel(status?.active?.provider, m)
   }
-  return { status, model, setModel, notes, setNotes, refresh }
+  const setEffort = (e: AiEffort) => {
+    setEffortState(e)
+    rememberEffort(e)
+  }
+  return { status, model, setModel, effort: supportsEffort(status) ? effort : '', setEffort, notes, setNotes, refresh }
 }
 
 export function AiTaskOptions({
@@ -103,6 +120,21 @@ export function AiTaskOptions({
             onChange={(e) => choice.setModel(e.target.value.trim())}
           />
         )}
+        <label className="ai-options-model" title={supportsEffort(choice.status) ? EFFORT_OPTIONS.find((o) => o.id === choice.effort)?.hint : 'Effort can be set for Claude models only'}>
+          Effort
+          <select
+            className="ai-options-effort"
+            value={choice.effort}
+            disabled={disabled || !supportsEffort(choice.status)}
+            onChange={(e) => choice.setEffort(e.target.value as AiEffort)}
+          >
+            {EFFORT_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id} title={o.hint}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="grow" />
         {children}
       </div>

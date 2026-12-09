@@ -987,6 +987,8 @@ export interface SystemAppearance {
 
 export type AiProvider = 'anthropic' | 'openai' | 'gemini'
 export type AiCredential = 'anthropicOauthToken' | 'anthropicApiKey' | 'openaiApiKey' | 'geminiApiKey'
+/** How hard Claude thinks before answering; empty keeps thinking to a minimum (fastest, cheapest) */
+export type AiEffort = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export interface AiSettings {
   /** 'auto' uses the first provider with a credential: Anthropic, then OpenAI, then Gemini */
@@ -1025,8 +1027,11 @@ export interface AiApi {
   status(): Promise<AiStatus>
   /** Merge settings; a credential set to a string is stored, set to null is removed */
   update(settings?: Partial<AiSettings>, secrets?: Partial<Record<AiCredential, string | null>>): Promise<AiStatus>
-  /** Send one prompt to the active provider and return its reply text. `model` overrides the configured one. */
-  complete(prompt: string, maxTokens?: number, model?: string): Promise<string>
+  /**
+   * Send one prompt to the active provider and return its reply text. `model` overrides the configured one; `effort`
+   * (Claude only) lets it think at that level instead of as little as possible.
+   */
+  complete(prompt: string, maxTokens?: number, model?: string, effort?: AiEffort): Promise<string>
   /** Test one credential with a tiny request: the typed `secret` (not saved), or else the saved or environment one */
   verify(credential: AiCredential, secret?: string): Promise<AiVerified>
 }

@@ -1,6 +1,7 @@
 // AI write-ups for the AI view: a summary of selected commits and a review of a pull request. Reads what git has,
 // builds the prompt (./insight.ts) and asks the configured provider.
 import type { PullRequest } from '@shared/integrations'
+import type { AiEffort } from '@shared/types'
 import { modelLabel, withUserNotes } from './aiTask'
 import { buildReviewPrompt, buildSummaryPrompt, cleanReport, omissionNote, REVIEW_MAX_TOKENS, SUMMARY_MAX_TOKENS, type BuiltPrompt } from './insight'
 
@@ -12,14 +13,15 @@ export interface Report {
   model: string
 }
 
-/** A model picked for one task, and the user's own instructions added to the prompt. */
+/** A model and effort picked for one task, and the user's own instructions added to the prompt. */
 export interface AskOptions {
   model?: string
+  effort?: AiEffort
   notes?: string
 }
 
-async function ask({ prompt, omissions }: BuiltPrompt, maxTokens: number, { model = '', notes = '' }: AskOptions = {}): Promise<Report> {
-  const raw = await window.ai.complete(withUserNotes(prompt, notes), maxTokens, model || undefined)
+async function ask({ prompt, omissions }: BuiltPrompt, maxTokens: number, { model = '', effort = '', notes = '' }: AskOptions = {}): Promise<Report> {
+  const raw = await window.ai.complete(withUserNotes(prompt, notes), maxTokens, model || undefined, effort || undefined)
   const text = cleanReport(raw)
   if (!text) throw new Error('The AI returned an empty reply. Try again.')
   return { text, note: omissionNote(omissions), model }

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ConflictFile, RepoOperation } from '@shared/types'
+import type { AiEffort, ConflictFile, RepoOperation } from '@shared/types'
 import { useStore, type RepoTab } from '../state/store'
 import { Icon } from '../ui/Icon'
 import { confirm } from '../ui/dialogs'
@@ -8,7 +8,7 @@ import { useTokens } from '../highlight/useHighlight'
 import { TokenLine } from '../highlight/Highlighted'
 import { scrollBehavior } from '../ui/appearance'
 import { buildConflictPrompt, conflictMaxTokens, parseConflictResolutions } from '../smart/conflict'
-import { modelLabel, withUserNotes } from '../smart/aiTask'
+import { effortLabel, modelLabel, withUserNotes } from '../smart/aiTask'
 import { conflictCommandFor, formatKeys } from '../keybindings'
 import { AiQuickSetup } from './AiQuickSetup'
 import { AiTaskOptions, useAiTaskChoice } from './AiTaskOptions'
@@ -27,9 +27,9 @@ const OUT_PAD = 4
 type AiState =
   | { kind: 'idle' }
   | { kind: 'setup' }
-  /** Picking the model and adding instructions before the AI runs */
+  /** Picking the model and effort, and adding instructions, before the AI runs */
   | { kind: 'compose' }
-  | { kind: 'running'; model: string }
+  | { kind: 'running'; model: string; effort: AiEffort }
   | { kind: 'error'; message: string }
   /** `resolved`: the conflicts the reply had usable lines for */
   | { kind: 'done'; notes: (string | null)[]; resolved: boolean[]; model: string }
@@ -288,11 +288,11 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
       return
     }
     if (!(await confirmDiscardEdits())) return
-    const model = aiChoice.model
-    setAi({ kind: 'running', model })
+    const { model, effort } = aiChoice
+    setAi({ kind: 'running', model, effort })
     const asked = chunks
     try {
-      const raw = await window.ai.complete(withUserNotes(built, aiChoice.notes), conflictMaxTokens(chunks), model || undefined)
+      const raw = await window.ai.complete(withUserNotes(built, aiChoice.notes), conflictMaxTokens(chunks), model || undefined, effort || undefined)
       if (chunksRef.current !== asked) return
       const { lines, notes } = parseConflictResolutions(raw, conflictCount)
       if (lines.every((l) => l === null)) throw new Error('The AI returned no usable resolution. Try again, or resolve by hand.')
@@ -676,7 +676,10 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
         <div className="ai-merge">
           <div className="ai-merge-head">
             <span className="spinner small" />
-            <span className="muted">Resolving with {ai.model ? modelLabel(ai.model) : 'AI'}…</span>
+            <span className="muted">
+              Resolving with {ai.model ? modelLabel(ai.model) : 'AI'}
+              {ai.effort && ` · ${effortLabel(ai.effort).toLowerCase()} effort`}…
+            </span>
           </div>
         </div>
       )}

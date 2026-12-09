@@ -167,7 +167,12 @@ pub struct Resolved {
     timeout_seconds: u32,
     attempts: u32,
     env: Vec<(String, String)>,
+    /// Reasoning effort picked for one task (Claude only); None keeps thinking to a minimum
+    effort: Option<&'static str>,
 }
+
+/// Effort levels Claude accepts in `output_config.effort`, lowest first.
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 impl Resolved {
     /// The same request settings with another model (one picked for a single task); empty keeps the configured one.
@@ -176,6 +181,12 @@ impl Resolved {
             Some(model) => Resolved { model, ..self },
             None => self,
         }
+    }
+
+    /// The same request settings with a reasoning effort picked for a single task; empty or unknown keeps the default.
+    pub fn with_effort(self, effort: Option<String>) -> Self {
+        let effort = effort.as_deref().map(str::trim).and_then(|e| EFFORTS.into_iter().find(|&k| k == e));
+        Resolved { effort, ..self }
     }
 }
 
@@ -415,6 +426,7 @@ impl AiSnapshot {
             attempts: self.settings.attempts.max(1),
             // a proxy configured only in the login shell still has to reach curl
             env: proxy_env().await,
+            effort: None,
         }
     }
 
@@ -618,9 +630,43 @@ fn apply_thinking_off(body: &mut Value, model: &str) {
     }
 }
 
+/// Claude models that take `output_config.effort` with adaptive thinking (Claude 4.6 and later).
+fn supports_effort(model: &str) -> bool {
+    let m = model.to_ascii_lowercase();
+    ["fable", "mythos", "opus-5", "sonnet-5", "haiku-5", "opus-4-6", "opus-4-7", "opus-4-8", "sonnet-4-6"]
+        .iter()
+        .any(|k| m.contains(k))
+}
+
+/// The effort Claude is asked for, when the model takes one: the 4.6 models stop at `high` below `max`.
+fn effort_for(model: &str, effort: Option<&'static str>) -> Option<&'static str> {
+    let e = effort.filter(|_| supports_effort(model))?;
+    let m = model.to_ascii_lowercase();
+    Some(if e == "xhigh" && m.contains("4-6") { "high" } else { e })
+}
+
+/// Thinking counts against `max_tokens`, so a picked effort gets room to think on top of the reply.
+fn thinking_room(effort: &str) -> u32 {
+    match effort {
+        "low" => 4_000,
+        "medium" => 8_000,
+        "high" => 16_000,
+        "xhigh" => 24_000,
+        _ => 32_000,
+    }
+}
+
+/// Let Claude think adaptively at the picked effort.
+fn apply_effort(body: &mut Value, effort: &str) {
+    body["thinking"] = json!({ "type": "adaptive" });
+    body["output_config"] = json!({ "effort": effort });
+}
+
 /// Send one prompt to the resolved provider and return the text of the reply.
 pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Result<String, String> {
-    let max_tokens = max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).clamp(16, 8192);
+    let reply_tokens = max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).clamp(16, 8192);
+    let effort = if r.provider == "anthropic" { effort_for(&r.model, r.effort) } else { None };
+    let max_tokens = reply_tokens + effort.map_or(0, thinking_room);
     // long replies (reviews, conflict resolutions) outlast a timeout sized for commit messages
     let resolved = Resolved { timeout_seconds: timeout_for(r.timeout_seconds, max_tokens), ..r.clone() };
     let r = &resolved;
@@ -632,7 +678,10 @@ pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Re
                 "max_tokens": max_tokens,
                 "messages": [{ "role": "user", "content": prompt }],
             });
-            apply_thinking_off(&mut body, &r.model);
+            match effort {
+                Some(e) => apply_effort(&mut body, e),
+                None => apply_thinking_off(&mut body, &r.model),
+            }
             let mut headers = vec![("Content-Type", "application/json".to_string()), ("anthropic-version", "2023-06-01".to_string())];
             if oauth {
                 // subscription OAuth tokens are scoped to Claude Code; without this system prompt the API rejects them
@@ -901,6 +950,26 @@ mod tests {
     }
 
     #[test]
+    fn effort_only_for_models_that_take_it() {
+        assert_eq!(effort_for("claude-opus-5-5", Some("max")), Some("max"));
+        assert_eq!(effort_for("claude-sonnet-4-6", Some("xhigh")), Some("high"));
+        assert_eq!(effort_for("claude-haiku-4-5", Some("high")), None);
+        assert_eq!(effort_for("claude-opus-5-5", None), None);
+        let mut b = json!({});
+        apply_effort(&mut b, "high");
+        assert_eq!(b["thinking"]["type"], "adaptive");
+        assert_eq!(b["output_config"]["effort"], "high");
+    }
+
+    #[test]
+    fn with_effort_accepts_known_levels_only() {
+        let r = resolved("u".into());
+        assert_eq!(r.clone().with_effort(Some(" xhigh ".into())).effort, Some("xhigh"));
+        assert_eq!(r.clone().with_effort(Some("turbo".into())).effort, None);
+        assert_eq!(r.with_effort(None).effort, None);
+    }
+
+    #[test]
     fn long_replies_get_more_time() {
         assert_eq!(timeout_for(30, 500), 30);
         assert_eq!(timeout_for(30, 4000), 100);
@@ -952,6 +1021,7 @@ mod tests {
             timeout_seconds: 10,
             attempts: 3,
             env: vec![("NO_PROXY".into(), "*".into()), ("no_proxy".into(), "*".into())],
+            effort: None,
         }
     }
 
