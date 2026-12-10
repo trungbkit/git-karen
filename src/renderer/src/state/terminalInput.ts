@@ -1,11 +1,13 @@
-// Accented text from input methods that type by posting key events (Vikey, OpenKey, EVKey...). To turn "uo" into
-// "ươ" they send backspaces, then one key event that carries both letters. xterm only sends a key's text when it is
-// a single character; otherwise it falls back to keypress, which sends just the first ("ư") and stops the rest from
-// being typed. Such keys are left to the web view, and the text it would insert is sent instead.
+// Text from input methods that type by posting key events (Vikey, OpenKey, EVKey...). To turn "uo" into "ươ" they
+// send backspaces, then one key event that carries both letters; to restore a word that is not Vietnamese ("tẻ" back to
+// "ter", "ẽ" to "ex") they do the same with plain ASCII letters. xterm only sends a key's text when it is a single
+// character; otherwise it falls back to keypress, which sends just the first ("e") and stops the rest from being typed.
+// Such keys are left to the web view, and the text it would insert is sent instead.
 
 export interface KeyLike {
   type: string
   key: string
+  code: string
   keyCode: number
   isComposing: boolean
   ctrlKey: boolean
@@ -19,16 +21,19 @@ export interface InputLike {
   preventDefault(): void
 }
 
-/** A key that types non-ASCII text by itself (named keys such as "Enter" are ASCII; IME composition is xterm's). */
-function typesAccentedText(e: KeyLike): boolean {
-  return (
-    !e.isComposing &&
-    e.keyCode !== 229 &&
-    !e.ctrlKey &&
-    !e.altKey &&
-    !e.metaKey &&
-    /[^\x00-\x7f]/.test(e.key)
-  )
+/** Key names that letter keys can report (a dead key such as Option+E, or a key an input method is handling) */
+const LETTER_KEY_NAMES = new Set(['Dead', 'Process', 'Unidentified'])
+
+/**
+ * A key whose text xterm would not send whole: accented text, or several characters at once. Named keys such as "Enter"
+ * are ASCII words too, but come from their own keys, while an input method posts its text on a letter key (KeyA).
+ * IME composition is xterm's.
+ */
+function typesText(e: KeyLike): boolean {
+  if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.altKey || e.metaKey) return false
+  if (/[^\x00-\x7f]/.test(e.key)) return true
+  if (e.key.length < 2) return false
+  return !/^[A-Z][A-Za-z0-9]*$/.test(e.key) || (/^Key[A-Z]$/.test(e.code) && !LETTER_KEY_NAMES.has(e.key))
 }
 
 export class AccentedKeyInput {
@@ -41,7 +46,7 @@ export class AccentedKeyInput {
   key(e: KeyLike): boolean {
     if (e.type === 'keydown') {
       this.flush()
-      if (!typesAccentedText(e)) return true
+      if (!typesText(e)) return true
       this.pending = e.key
       return false
     }

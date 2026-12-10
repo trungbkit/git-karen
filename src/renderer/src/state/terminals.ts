@@ -32,7 +32,7 @@ interface Session {
   el: HTMLDivElement
   ptyId: string | null
   opened: boolean
-  /** Accented text typed by input methods that post key events (see terminalInput.ts) */
+  /** Accented or multi-letter text typed by input methods that post key events (see terminalInput.ts) */
   accented: AccentedKeyInput
   /** Keystrokes typed before the pty finished spawning */
   pending: string
