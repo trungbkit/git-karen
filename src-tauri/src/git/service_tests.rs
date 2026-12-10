@@ -541,6 +541,35 @@ async fn stashes_save_apply_pop_and_drop() {
     assert!(err.contains("No local changes"), "{err}");
 }
 
+#[tokio::test]
+async fn stash_detail_and_diff_include_untracked_files() {
+    let (svc, _d, repo) = setup().await;
+    commit_file(&repo, "f", "base\n", "base").await;
+    write_file(&repo, "new.txt", "fresh\n");
+    write_file(&repo, "dir/other.txt", "more\n");
+    svc.stash_save(&repo, Some("only new".into()), true).await.unwrap();
+    let stash = svc.stashes(&repo).await.unwrap().remove(0);
+    let detail = svc.commit_detail(&repo, &stash.sha).await.unwrap();
+    assert_eq!(
+        detail.files.iter().map(|f| (f.path.as_str(), f.status, f.additions)).collect::<Vec<_>>(),
+        [("dir/other.txt", "added", Some(1)), ("new.txt", "added", Some(1))]
+    );
+    let target = DiffTarget::Commit { sha: stash.sha.clone(), path: "new.txt".into(), old_path: None };
+    let diff = svc.diff(&repo, target, DiffOptions::default()).await.unwrap().unwrap();
+    assert_eq!(diff.is_new, Some(true));
+    assert_eq!(diff.hunks[0].lines.iter().map(|l| l.content.as_str()).collect::<Vec<_>>(), ["fresh"]);
+
+    // tracked changes stashed alongside new files show up too
+    svc.stash_apply(&repo, 0, true).await.unwrap();
+    write_file(&repo, "f", "changed\n");
+    svc.stash_save(&repo, None, true).await.unwrap();
+    let stash = svc.stashes(&repo).await.unwrap().remove(0);
+    let paths: Vec<String> = svc.commit_detail(&repo, &stash.sha).await.unwrap().files.into_iter().map(|f| f.path).collect();
+    assert_eq!(paths, ["dir/other.txt", "f", "new.txt"]);
+    let target = DiffTarget::Commit { sha: stash.sha, path: "f".into(), old_path: None };
+    assert_ne!(svc.diff(&repo, target, DiffOptions::default()).await.unwrap().unwrap().is_new, Some(true));
+}
+
 // --------------------------------------------------------- history manipulation
 
 fn todo(action: &str, sha: &str, message: Option<&str>) -> RebaseTodoItem {

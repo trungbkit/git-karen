@@ -546,6 +546,15 @@ impl GitService {
         Ok(out.trim().split(' ').skip(1).map(String::from).collect())
     }
 
+    /// The commit `git stash -u` records a stash's untracked files in: its third parent, a root commit whose
+    /// subject starts "untracked files on". Diffing a stash against its first parent alone leaves them out.
+    async fn stash_untracked_parent(&self, repo: &str, parents: &[String]) -> Res<Option<String>> {
+        let [_, _, third] = parents else { return Ok(None) };
+        let out = self.out(repo, args!["log", "-1", "--format=%P%x1f%s", third.as_str()]).await?;
+        let (grandparents, subject) = out.trim_end_matches('\n').split_once('\x1f').unwrap_or(("", ""));
+        Ok((grandparents.trim().is_empty() && subject.starts_with("untracked files on ")).then(|| third.clone()))
+    }
+
     // -------------------------------------------------------------- lifecycle
 
     pub async fn open(&self, path: &str) -> Res<RepoInfo> {
@@ -813,6 +822,16 @@ impl GitService {
         let (ns, num) = tokio::try_join!(self.out(repo, tree("--name-status")), self.out(repo, tree("--numstat")))?;
         let mut files = parse_name_status_z(&ns);
         apply_numstat(&mut files, &parse_numstat_z(&num));
+        // a stash's untracked files live in its third parent; every one of them is new
+        if let Some(untracked) = self.stash_untracked_parent(repo, &commit.parents).await? {
+            let tree = |kind: &str| args!["diff-tree", "-r", "-z", "--root", "--no-commit-id", kind, untracked.as_str()];
+            let (ns, num) = tokio::try_join!(self.out(repo, tree("--name-status")), self.out(repo, tree("--numstat")))?;
+            let mut added = parse_name_status_z(&ns);
+            apply_numstat(&mut added, &parse_numstat_z(&num));
+            let known: HashSet<String> = files.iter().map(|f| f.path.clone()).collect();
+            files.extend(added.into_iter().filter(|f| !known.contains(&f.path)));
+            files.sort_by(|a, b| a.path.cmp(&b.path));
+        }
         Ok(CommitDetail { commit, files })
     }
 
@@ -864,8 +883,15 @@ impl GitService {
                 (out, path)
             }
             DiffTarget::Commit { sha, path, old_path } => {
-                let sha = rev_arg(&sha)?;
-                let parents = self.parents(repo, &sha).await?;
+                let mut sha = rev_arg(&sha)?;
+                let mut parents = self.parents(repo, &sha).await?;
+                // an untracked file of a stash is read from the root commit that holds those files
+                if let Some(untracked) = self.stash_untracked_parent(repo, &parents).await? {
+                    let held = self.out(repo, args!["ls-tree", "--name-only", "-z", untracked.as_str(), "--", path.as_str()]).await?;
+                    if held.split('\0').any(|p| p == path) {
+                        (sha, parents) = (untracked, vec![]);
+                    }
+                }
                 // both paths of a rename, so git pairs them up instead of showing an added file
                 let mut paths = args!["--", path.as_str()];
                 paths.extend(old_path.filter(|o| *o != path));
