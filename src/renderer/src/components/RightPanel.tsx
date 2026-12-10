@@ -10,6 +10,7 @@ import { WorktreePanel } from './WorktreePanel'
 import { cherryPick } from '../actions/refActions'
 import { openCompare } from '../actions/compareActions'
 import { summarizeWithAi } from '../actions/aiActions'
+import { useAiResolve } from '../state/aiResolve'
 import '../styles/detail.css'
 
 const OPERATION_LABEL: Record<RepoOperation, string> = {
@@ -21,11 +22,13 @@ const OPERATION_LABEL: Record<RepoOperation, string> = {
 }
 
 function OperationBanner({ repo }: { repo: RepoTab }) {
+  const session = useAiResolve((s) => s[repo.path])
   const op = repo.status?.operation
   if (!op) return null
   const { run, setCenter } = useStore.getState()
   const conflicted = repo.status?.conflicted ?? []
   const label = OPERATION_LABEL[op]
+  const aiRunning = session?.phase === 'running'
   return (
     <div className="op-banner">
       <div className="op-banner-title">
@@ -52,6 +55,18 @@ function OperationBanner({ repo }: { repo: RepoTab }) {
             </button>
           ))}
           {conflicted.length > 8 && <span className="muted">and {conflicted.length - 8} more in the Conflicted list…</span>}
+          <button
+            className="btn small op-ai"
+            title="Let AI resolve every conflicted file in one go, with a live log; you review the result before saving"
+            onClick={() => {
+              const shown = repo.center.kind === 'conflict' ? repo.center.path : null
+              const path = conflicted.some((f) => f.path === shown) ? shown! : conflicted[0].path
+              setCenter({ kind: 'conflict', path, compose: !aiRunning && !session ? true : undefined })
+            }}
+          >
+            {aiRunning ? <span className="spinner small" /> : <Icon name="sparkle" size={12} />}{' '}
+            {aiRunning ? 'AI is resolving…' : session ? 'AI resolution' : `Resolve ${conflicted.length === 1 ? 'with' : 'all with'} AI`}
+          </button>
         </div>
       ) : (
         op !== 'bisect' && (

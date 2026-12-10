@@ -133,7 +133,7 @@ export function App() {
               <ErrorBoundary region="The center view" resetKey={`${repo.path}\n${repo.center.kind}`} className="error-boundary-fill">
                 {repo.center.kind === 'graph' && <Graph repo={repo} />}
                 {repo.center.kind === 'diff' && <DiffView repo={repo} target={repo.center.target} cwd={repo.center.cwd} />}
-                {repo.center.kind === 'conflict' && <ConflictView repo={repo} path={repo.center.path} />}
+                {repo.center.kind === 'conflict' && <ConflictView repo={repo} path={repo.center.path} compose={repo.center.compose} />}
                 {repo.center.kind === 'rebase' && <RebasePanel repo={repo} onto={repo.center.onto} shas={repo.center.shas} />}
                 {repo.center.kind === 'history' && <FileHistoryView repo={repo} path={repo.center.path} blame={repo.center.blame} />}
                 {repo.center.kind === 'reflog' && <ReflogView repo={repo} />}

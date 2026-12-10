@@ -662,15 +662,29 @@ fn apply_effort(body: &mut Value, effort: &str) {
     body["output_config"] = json!({ "effort": effort });
 }
 
-/// Send one prompt to the resolved provider and return the text of the reply.
-pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Result<String, String> {
-    let reply_tokens = max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).clamp(16, 8192);
+/// Longest reply a plain request asks for; longer ones stream (see `stream`).
+const MAX_REPLY_TOKENS: u32 = 8192;
+/// Longest reply a streamed request asks for: a whole conflict across many files.
+const MAX_STREAM_REPLY_TOKENS: u32 = 32_000;
+
+/// One provider request, ready to send.
+struct Request {
+    url: String,
+    headers: Vec<(&'static str, String)>,
+    body: Value,
+    /// `r` with a timeout long enough for the reply
+    resolved: Resolved,
+}
+
+/// The URL, headers and body for `prompt`, as a plain or a streamed (server-sent events) request.
+fn build_request(r: &Resolved, prompt: &str, max_tokens: Option<u32>, stream: bool) -> Request {
+    let cap = if stream { MAX_STREAM_REPLY_TOKENS } else { MAX_REPLY_TOKENS };
+    let reply_tokens = max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).clamp(16, cap);
     let effort = if r.provider == "anthropic" { effort_for(&r.model, r.effort) } else { None };
     let max_tokens = reply_tokens + effort.map_or(0, thinking_room);
     // long replies (reviews, conflict resolutions) outlast a timeout sized for commit messages
     let resolved = Resolved { timeout_seconds: timeout_for(r.timeout_seconds, max_tokens), ..r.clone() };
-    let r = &resolved;
-    match r.provider {
+    let (url, headers, mut body) = match r.provider {
         "anthropic" => {
             let oauth = r.credential == "anthropicOauthToken";
             let mut body = json!({
@@ -691,12 +705,7 @@ pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Re
             } else {
                 headers.push(("x-api-key", r.secret.clone()));
             }
-            let res = post_json(&join_url(&r.base_url, "/v1/messages"), &headers, &body, r).await?;
-            // newer models may lead with thinking blocks, so collect every text block
-            Ok(res["content"]
-                .as_array()
-                .map(|blocks| blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect::<String>())
-                .unwrap_or_default())
+            (join_url(&r.base_url, "/v1/messages"), headers, body)
         }
         "openai" => {
             let body = json!({
@@ -704,9 +713,8 @@ pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Re
                 "max_completion_tokens": max_tokens,
                 "messages": [{ "role": "user", "content": prompt }],
             });
-            let headers = [("Content-Type", "application/json".to_string()), ("Authorization", format!("Bearer {}", r.secret))];
-            let res = post_json(&join_url(&r.base_url, "/v1/chat/completions"), &headers, &body, r).await?;
-            Ok(res["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_string())
+            let headers = vec![("Content-Type", "application/json".to_string()), ("Authorization", format!("Bearer {}", r.secret))];
+            (join_url(&r.base_url, "/v1/chat/completions"), headers, body)
         }
         _ => {
             let body = json!({
@@ -714,13 +722,297 @@ pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Re
                 "generationConfig": { "maxOutputTokens": max_tokens },
             });
             // the key goes in a header, not the query string, so it never lands in logs
-            let headers = [("Content-Type", "application/json".to_string()), ("x-goog-api-key", r.secret.clone())];
-            let path = format!("/v1beta/models/{}:generateContent", percent_encode(&r.model));
-            let res = post_json(&join_url(&r.base_url, &path), &headers, &body, r).await?;
-            Ok(res["candidates"][0]["content"]["parts"]
-                .as_array()
-                .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect::<String>())
-                .unwrap_or_default())
+            let headers = vec![("Content-Type", "application/json".to_string()), ("x-goog-api-key", r.secret.clone())];
+            let method = if stream { "streamGenerateContent?alt=sse" } else { "generateContent" };
+            (join_url(&r.base_url, &format!("/v1beta/models/{}:{method}", percent_encode(&r.model))), headers, body)
+        }
+    };
+    if stream && r.provider != "gemini" {
+        body["stream"] = json!(true);
+    }
+    Request { url, headers, body, resolved }
+}
+
+/// The reply text of a whole (not streamed) response.
+fn reply_text(provider: &str, res: &Value) -> String {
+    match provider {
+        // newer models may lead with thinking blocks, so collect every text block
+        "anthropic" => res["content"]
+            .as_array()
+            .map(|blocks| blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect())
+            .unwrap_or_default(),
+        "openai" => res["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_string(),
+        _ => res["candidates"][0]["content"]["parts"]
+            .as_array()
+            .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect())
+            .unwrap_or_default(),
+    }
+}
+
+/// Send one prompt to the resolved provider and return the text of the reply.
+pub async fn complete(r: &Resolved, prompt: &str, max_tokens: Option<u32>) -> Result<String, String> {
+    let req = build_request(r, prompt, max_tokens, false);
+    let res = post_json(&req.url, &req.headers, &req.body, &req.resolved).await?;
+    Ok(reply_text(r.provider, &res))
+}
+
+// --------------------------------------------------------------- streaming
+
+/// The error message of a stream stopped with `cancel` (the renderer checks for it).
+pub const CANCELLED: &str = "Cancelled";
+
+/// What a streamed request reports while it runs.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum StreamEvent {
+    /// Connection progress, retries and warnings, for the log
+    Status { text: String },
+    /// Reasoning the model shares while it works (Claude's thinking, Gemini's thoughts)
+    Thinking { text: String },
+    /// The next piece of the reply
+    Text { text: String },
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamReply {
+    pub text: String,
+    /// The reply stopped at the token limit, so its end is missing
+    pub truncated: bool,
+}
+
+/// What one server-sent event carries.
+#[derive(Debug, PartialEq)]
+enum Delta {
+    Text(String),
+    Thinking(String),
+    /// The reply hit the token limit
+    Truncated,
+    /// An error event inside an accepted stream
+    Error { message: String, retryable: bool },
+}
+
+/// Read one event's `data` for `provider`.
+fn parse_event(provider: &str, data: &str) -> Vec<Delta> {
+    let Ok(v) = serde_json::from_str::<Value>(data) else { return vec![] };
+    let mut out = Vec::new();
+    if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
+        let kind = e["type"].as_str().or(e["status"].as_str()).unwrap_or("error");
+        let message = e["message"].as_str().unwrap_or("The AI provider reported an error");
+        let retryable = ["overloaded_error", "api_error", "rate_limit_error", "server_error", "UNAVAILABLE", "INTERNAL", "RESOURCE_EXHAUSTED"].contains(&kind);
+        out.push(Delta::Error { message: format!("API error ({kind}): {message}"), retryable });
+        return out;
+    }
+    let push_text = |out: &mut Vec<Delta>, t: Option<&str>, thinking: bool| {
+        if let Some(t) = t.filter(|t| !t.is_empty()) {
+            out.push(if thinking { Delta::Thinking(t.into()) } else { Delta::Text(t.into()) });
+        }
+    };
+    match provider {
+        "anthropic" => match v["type"].as_str() {
+            Some("content_block_delta") => {
+                let d = &v["delta"];
+                match d["type"].as_str() {
+                    Some("text_delta") => push_text(&mut out, d["text"].as_str(), false),
+                    Some("thinking_delta") => push_text(&mut out, d["thinking"].as_str(), true),
+                    _ => {}
+                }
+            }
+            Some("message_delta") if v["delta"]["stop_reason"] == "max_tokens" => out.push(Delta::Truncated),
+            _ => {}
+        },
+        "openai" => {
+            let c = &v["choices"][0];
+            push_text(&mut out, c["delta"]["reasoning_content"].as_str().or(c["delta"]["reasoning"].as_str()), true);
+            push_text(&mut out, c["delta"]["content"].as_str(), false);
+            if c["finish_reason"] == "length" {
+                out.push(Delta::Truncated);
+            }
+        }
+        _ => {
+            let c = &v["candidates"][0];
+            for p in c["content"]["parts"].as_array().into_iter().flatten() {
+                push_text(&mut out, p["text"].as_str(), p["thought"] == true);
+            }
+            if c["finishReason"] == "MAX_TOKENS" {
+                out.push(Delta::Truncated);
+            }
+        }
+    }
+    out
+}
+
+/// Where one streamed attempt got to.
+#[derive(Default)]
+struct StreamState {
+    text: String,
+    truncated: bool,
+    /// Something reached the renderer, so a retry would repeat it
+    emitted: bool,
+}
+
+type Sink<'a> = &'a (dyn Fn(StreamEvent) + Send + Sync);
+
+impl StreamState {
+    fn apply(&mut self, delta: Delta, sink: Sink) -> Result<(), HttpError> {
+        match delta {
+            Delta::Text(t) => {
+                self.text.push_str(&t);
+                self.emitted = true;
+                sink(StreamEvent::Text { text: t });
+            }
+            Delta::Thinking(t) => {
+                self.emitted = true;
+                sink(StreamEvent::Thinking { text: t });
+            }
+            Delta::Truncated => self.truncated = true,
+            Delta::Error { message, retryable } => return Err(HttpError { message, retryable, retry_after: None }),
+        }
+        Ok(())
+    }
+}
+
+/// One streamed request through curl: the response headers come first on stdout (`--include`), then the events.
+async fn stream_once(req: &Request, sink: Sink<'_>, st: &mut StreamState) -> Result<(), HttpError> {
+    use tokio::io::AsyncBufReadExt;
+    let r = &req.resolved;
+    let fail = |message: String| HttpError { message, retryable: false, retry_after: None };
+    let dir = tempfile::Builder::new().prefix("karen-ai-").tempdir().map_err(|e| fail(e.to_string()))?;
+    let body_file = dir.path().join("body.json");
+    tokio::fs::write(&body_file, req.body.to_string()).await.map_err(|e| fail(e.to_string()))?;
+
+    // credentials go through stdin, never the command line where `ps` would show them
+    let mut config = format!("url = {}\n", curl_quote(&req.url));
+    for (k, v) in &req.headers {
+        config.push_str(&format!("header = {}\n", curl_quote(&format!("{k}: {v}"))));
+    }
+    config.push_str(&format!("data-binary = {}\n", curl_quote(&format!("@{}", body_file.to_string_lossy()))));
+
+    let timeout = r.timeout_seconds.max(1);
+    let host = host_of(&req.url).to_string();
+    let mut cmd = Command::new("curl");
+    cmd.args(["--silent", "--show-error", "--no-buffer", "--include", "--config", "-"])
+        .args(["--max-time", &timeout.to_string(), "--connect-timeout", &timeout.min(15).to_string()])
+        .envs(r.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| fail(format!("AI requests need curl on PATH: {e}")))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(config.as_bytes()).await;
+        let _ = stdin.shutdown().await;
+    }
+    let mut stdout = tokio::io::BufReader::new(child.stdout.take().ok_or_else(|| fail("No output from curl".into()))?);
+
+    let mut status: u16 = 0;
+    let mut headers = String::new();
+    let mut in_headers = false;
+    let mut body_started = false;
+    // the body of a refused request, or of a gateway that answered with one JSON document instead of events
+    let mut raw = String::new();
+    let mut data: Vec<String> = Vec::new();
+    let mut events = 0usize;
+    let mut buf = Vec::new();
+    let mut failure: Option<HttpError> = None;
+    loop {
+        buf.clear();
+        if stdout.read_until(b'\n', &mut buf).await.map_err(|e| fail(e.to_string()))? == 0 {
+            break;
+        }
+        let line = String::from_utf8_lossy(&buf);
+        let line = line.trim_end_matches(['\r', '\n']);
+        // a proxy's CONNECT reply and 1xx responses come before the real headers
+        if !body_started && line.starts_with("HTTP/") {
+            status = line.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+            headers.clear();
+            in_headers = true;
+            continue;
+        }
+        if in_headers {
+            if line.is_empty() {
+                in_headers = false;
+                // a proxy's CONNECT reply has no headers of its own
+                if (200..300).contains(&status) && !headers.is_empty() {
+                    sink(StreamEvent::Status { text: format!("Connected to {host}; waiting for the model") });
+                }
+            } else {
+                headers.push_str(line);
+                headers.push_str("\r\n");
+            }
+            continue;
+        }
+        if !line.is_empty() {
+            body_started = true;
+        }
+        if !(200..300).contains(&status) {
+            raw.push_str(line);
+            raw.push('\n');
+            continue;
+        }
+        if let Some(d) = line.strip_prefix("data:") {
+            data.push(d.strip_prefix(' ').unwrap_or(d).to_string());
+        } else if line.is_empty() {
+            if !data.is_empty() {
+                events += 1;
+                for delta in parse_event(r.provider, &data.join("\n")) {
+                    if let Err(e) = st.apply(delta, sink) {
+                        failure.get_or_insert(e);
+                    }
+                }
+                data.clear();
+            }
+        } else if !line.starts_with(':') && !line.starts_with("event:") && !line.starts_with("id:") && !line.starts_with("retry:") {
+            raw.push_str(line);
+            raw.push('\n');
+        }
+        if failure.is_some() {
+            break;
+        }
+    }
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    if !data.is_empty() {
+        events += 1;
+        for delta in parse_event(r.provider, &data.join("\n")) {
+            st.apply(delta, sink)?;
+        }
+    }
+    let out = child.wait_with_output().await.map_err(|e| fail(e.to_string()))?;
+    let code = out.status.code().unwrap_or(-1);
+    if code != 0 {
+        return Err(network_error(code, &String::from_utf8_lossy(&out.stderr), &host, timeout));
+    }
+    if !(200..300).contains(&status) {
+        return Err(parse_response(&format!("{}\n{status}", raw.trim_end()), &headers).unwrap_err());
+    }
+    if events == 0 {
+        // the endpoint ignored `stream` and sent the whole reply at once
+        let whole = parse_response(&format!("{}\n{status}", raw.trim_end()), &headers)?;
+        let text = reply_text(r.provider, &whole);
+        st.apply(Delta::Text(text), sink)?;
+    }
+    Ok(())
+}
+
+/// Send one prompt and pass the reply to `sink` as it is written. Transient failures before anything arrived are
+/// retried like `complete`; after that a retry would repeat the text already shown, so the error is returned.
+pub async fn stream(r: &Resolved, prompt: &str, max_tokens: Option<u32>, sink: Sink<'_>) -> Result<StreamReply, String> {
+    let req = build_request(r, prompt, max_tokens, true);
+    let attempts = req.resolved.attempts;
+    let mut attempt = 1;
+    loop {
+        let mut st = StreamState::default();
+        match stream_once(&req, sink, &mut st).await {
+            Ok(()) => return Ok(StreamReply { text: st.text, truncated: st.truncated }),
+            Err(e) if attempt < attempts && e.retryable && !st.emitted => {
+                let wait = e.retry_after.map(|s| s.clamp(0.0, 60.0)).unwrap_or(0.5 * 2f64.powi(attempt as i32 - 1));
+                sink(StreamEvent::Status { text: format!("{} Retrying in {wait:.0}s (attempt {} of {attempts}).", e.message, attempt + 1) });
+                tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+                attempt += 1;
+            }
+            Err(e) => return Err(e.message),
         }
     }
 }
@@ -1050,5 +1342,71 @@ mod tests {
         let err = complete(&resolved(url), "hi", None).await.unwrap_err();
         assert_eq!(err, "API error (HTTP 401): bad key 1");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn reads_stream_events_per_provider() {
+        let a = |d: &str| parse_event("anthropic", d);
+        assert_eq!(a(r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}"#), [Delta::Text("hi".into())]);
+        assert_eq!(a(r#"{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hm"}}"#), [Delta::Thinking("hm".into())]);
+        assert_eq!(a(r#"{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"#), [Delta::Truncated]);
+        assert!(a(r#"{"type":"ping"}"#).is_empty());
+        assert!(a("not json").is_empty());
+        let e = a(r#"{"type":"error","error":{"type":"overloaded_error","message":"busy"}}"#);
+        assert_eq!(e, [Delta::Error { message: "API error (overloaded_error): busy".into(), retryable: true }]);
+        let o = parse_event("openai", r#"{"choices":[{"delta":{"content":"x"},"finish_reason":"length"}]}"#);
+        assert_eq!(o, [Delta::Text("x".into()), Delta::Truncated]);
+        let g = parse_event("gemini", r#"{"candidates":[{"content":{"parts":[{"text":"t","thought":true},{"text":"y"}]}}]}"#);
+        assert_eq!(g, [Delta::Thinking("t".into()), Delta::Text("y".into())]);
+    }
+
+    #[test]
+    fn streamed_requests_ask_for_events() {
+        let mut r = resolved("https://h".into());
+        let req = build_request(&r, "p", Some(20_000), true);
+        assert_eq!(req.body["stream"], true);
+        assert_eq!(req.body["max_completion_tokens"], 20_000);
+        assert_eq!(build_request(&r, "p", Some(20_000), false).body["max_completion_tokens"], 8192);
+        r.provider = "gemini";
+        let req = build_request(&r, "p", None, true);
+        assert!(req.url.ends_with("/v1beta/models/m:streamGenerateContent?alt=sse"), "{}", req.url);
+        assert!(req.body.get("stream").is_none());
+    }
+
+    fn collect() -> (Arc<std::sync::Mutex<Vec<StreamEvent>>>, impl Fn(StreamEvent) + Send + Sync) {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let s = seen.clone();
+        (seen, move |e| s.lock().unwrap().push(e))
+    }
+
+    #[tokio::test]
+    async fn streams_the_reply_as_it_arrives() {
+        let (url, hits) = serve(vec![
+            ("503 Service Unavailable", "Retry-After: 0\r\n", "{}"),
+            (
+                "200 OK",
+                "Content-Type: text/event-stream\r\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"fix\"}}]}\n\n: keep-alive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\": it\"}}]}\n\ndata: [DONE]\n\n",
+            ),
+        ]);
+        let (seen, sink) = collect();
+        let reply = stream(&resolved(url), "hi", None, &sink).await.unwrap();
+        assert_eq!(reply, StreamReply { text: "fix: it".into(), truncated: false });
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        let seen = seen.lock().unwrap();
+        let texts: Vec<_> = seen.iter().filter_map(|e| if let StreamEvent::Text { text } = e { Some(text.as_str()) } else { None }).collect();
+        assert_eq!(texts, ["fix", ": it"]);
+        assert!(matches!(&seen[0], StreamEvent::Status { text } if text.contains("Retrying")), "{seen:?}");
+    }
+
+    #[tokio::test]
+    async fn a_stream_falls_back_to_a_whole_reply_and_reports_errors() {
+        let (url, _) = serve(vec![
+            ("200 OK", "Content-Type: application/json\r\n", r#"{"choices":[{"message":{"content":"whole"}}]}"#),
+            ("401 Unauthorized", "", r#"{"error":{"message":"bad key 2"}}"#),
+        ]);
+        let (_, sink) = collect();
+        assert_eq!(stream(&resolved(url.clone()), "hi", None, &sink).await.unwrap().text, "whole");
+        assert_eq!(stream(&resolved(url), "hi", None, &sink).await.unwrap_err(), "API error (HTTP 401): bad key 2");
     }
 }

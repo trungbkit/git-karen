@@ -106,7 +106,7 @@ Most Git clients show you history. Karen is also where the work happens:
 - Commit messages and pull request titles and descriptions from Anthropic (Claude), OpenAI or Gemini
 - Smart commit: stage → commit → push → open a pull request in one flow, against configurable target branches
 - Split the working-tree changes into several commits grouped by the AI
-- Resolve merge conflicts with AI: it merges both sides of every conflict in a file, explains each choice, and fills the output for you to review before saving
+- Resolve merge conflicts with AI: one run takes every conflicted file of the merge, rebase or cherry-pick together, with a live log of what the AI is doing as it streams; it explains each choice, fills each file for you to review, and saves all resolved files at once
 - Summarize selected commits: what they change taken together, grouped by area, with anything worth a closer look (multi-select panel or the commit context menu)
 - Review pull requests with AI from the Pull requests list: the PR is fetched without checking it out, diffed against its base like the provider does, and reviewed with findings by severity and a verdict
 - For conflict resolution and PR review you pick the model (Claude Opus 5.5 by default on Anthropic, the last pick is remembered) and can add your own instructions to the prompt

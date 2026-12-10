@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AiEffort, ConflictFile, RepoOperation } from '@shared/types'
+import type { ConflictFile, RepoOperation } from '@shared/types'
 import { useStore, type RepoTab } from '../state/store'
 import { Icon } from '../ui/Icon'
 import { confirm } from '../ui/dialogs'
@@ -7,11 +7,11 @@ import { chunkRows, merge3, mergeOutputRanges, renderMerge, splitLines, type Chu
 import { useTokens } from '../highlight/useHighlight'
 import { TokenLine } from '../highlight/Highlighted'
 import { scrollBehavior } from '../ui/appearance'
-import { buildConflictPrompt, conflictMaxTokens, parseConflictResolutions } from '../smart/conflict'
-import { effortLabel, modelLabel, withUserNotes } from '../smart/aiTask'
+import { discardFile, resolveAllWithAi, resultFor, saveAiResolutions, savableCount, useAiResolve } from '../state/aiResolve'
 import { conflictCommandFor, formatKeys } from '../keybindings'
 import { AiQuickSetup } from './AiQuickSetup'
 import { AiTaskOptions, useAiTaskChoice } from './AiTaskOptions'
+import { AiResolvePanel } from './AiResolvePanel'
 import { pathLabel } from './FileList'
 import '../styles/detail.css'
 
@@ -24,15 +24,12 @@ const LINE_H = 20
 /** Top padding of the output textarea. */
 const OUT_PAD = 4
 
+/** Getting ready to resolve with AI; the run itself and its results live in state/aiResolve.ts, for every file. */
 type AiState =
   | { kind: 'idle' }
   | { kind: 'setup' }
   /** Picking the model and effort, and adding instructions, before the AI runs */
   | { kind: 'compose' }
-  | { kind: 'running'; model: string; effort: AiEffort }
-  | { kind: 'error'; message: string }
-  /** `resolved`: the conflicts the reply had usable lines for */
-  | { kind: 'done'; notes: (string | null)[]; resolved: boolean[]; model: string }
 
 /** How one conflict is currently resolved. */
 type ConflictState = 'open' | 'ours' | 'theirs' | 'both' | 'ai'
@@ -65,6 +62,14 @@ function sideInfo(op: RepoOperation | null | undefined, branch: string | null | 
     default:
       return { ours: { title: 'Current', detail: current }, theirs: { title: 'Incoming', detail: 'branch being merged in (theirs)' } }
   }
+}
+
+const twoSidedFile = (f: ConflictFile | null) => !!f && f.ours !== null && f.theirs !== null
+
+/** Whether "Save all" writes `path` from the AI's result. */
+function sessionSavable(session: ReturnType<typeof useAiResolve.getState>[string] | undefined, path: string): boolean {
+  const f = session?.files.find((x) => x.path === path)
+  return !!f && !f.discarded && (f.state === 'resolved' || f.state === 'auto')
 }
 
 const OP_LABEL: Record<RepoOperation, string> = { merge: 'Merging', rebase: 'Rebasing', 'cherry-pick': 'Cherry-picking', revert: 'Reverting', bisect: 'Bisecting' }
@@ -165,7 +170,8 @@ function Pane({
   )
 }
 
-export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
+/** `compose` opens the AI options right away (from "Resolve all with AI" elsewhere). */
+export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: string; compose?: boolean }) {
   const { setCenter, run } = useStore.getState()
   const [file, setFile] = useState<ConflictFile | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -177,9 +183,16 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
   const [overrides, setOverrides] = useState<(string[] | null)[]>([])
   const [ai, setAi] = useState<AiState>({ kind: 'idle' })
   const aiChoice = useAiTaskChoice()
-  // instructions are about one file's conflicts
+  // instructions are about this repo's conflict
   const { setNotes } = aiChoice
-  useEffect(() => setNotes(''), [repo.path, path, setNotes])
+  useEffect(() => setNotes(''), [repo.path, setNotes])
+  const session = useAiResolve((s) => s[repo.path])
+  const aiRunning = session?.phase === 'running'
+  /** The AI is still working on this file (or will be): picks and edits would be overwritten */
+  const sessionFile = session?.files.find((f) => f.path === path)
+  const locked = aiRunning && (sessionFile?.state === 'queued' || sessionFile?.state === 'working')
+  /** This file's AI result, when it was made for the content shown */
+  const aiResult = file ? resultFor(session, file) : null
   const refs = useRef(new Map<string, HTMLDivElement>())
   const paneRefs = { ours: useRef<HTMLDivElement>(null), theirs: useRef<HTMLDivElement>(null) }
   /** The pane the user scrolls; only it drives the other, so a smooth scroll is not cut short by the echo. */
@@ -211,9 +224,6 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
     [file]
   )
   const conflictCount = chunks.filter((c) => c.kind === 'conflict').length
-  // an AI reply that arrives after another file (or a reloaded one) took over the view must not land in it
-  const chunksRef = useRef(chunks)
-  chunksRef.current = chunks
   const trailingNewline = !!file && (file.ours ?? file.theirs ?? '').endsWith('\n')
 
   const render = (ch: ConflictChoice[], ov: (string[] | null)[] = overrides) => {
@@ -228,11 +238,33 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
     setOutput(render(initial, []))
     setEdited(false)
     setCurrent(0)
-    setAi({ kind: 'idle' })
+    setAi((a) => (a.kind === 'compose' || a.kind === 'setup' ? a : { kind: 'idle' }))
     // open the file at its first conflict
     if (conflictCount > 0) scrollPanesTo(0, 'auto')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chunks])
+
+  // show the AI's resolution of this file, also while it streams in; dropping it clears the output again
+  const appliedAi = useRef(false)
+  useEffect(() => {
+    if (!chunks.length) return
+    if (aiResult) {
+      const cleared = Array.from({ length: conflictCount }, () => ({ ours: false, theirs: false }))
+      setChoices(cleared)
+      setOverrides(aiResult.lines)
+      setOutput(render(cleared, aiResult.lines))
+      setEdited(false)
+      appliedAi.current = true
+    } else if (appliedAi.current) {
+      appliedAi.current = false
+      const initial = Array.from({ length: conflictCount }, () => ({ ours: false, theirs: false }))
+      setChoices(initial)
+      setOverrides([])
+      setOutput(render(initial, []))
+      setEdited(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chunks, aiResult])
 
   /** Where each conflict sits in the output; only meaningful while the output is not edited by hand. */
   const ranges = useMemo(() => mergeOutputRanges(chunks, choices, overrides), [chunks, choices, overrides])
@@ -261,7 +293,7 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
 
   // picking a side by hand takes that conflict back from the AI
   const toggle = (side: Side) => (n: number) => {
-    if (ai.kind === 'running' || n < 0 || n >= conflictCount) return
+    if (locked || n < 0 || n >= conflictCount) return
     setCurrent(n)
     void updateChoices(
       choices.map((c, i) => (i === n ? { ...c, [side]: !c[side] } : c)),
@@ -271,7 +303,7 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
 
   /** Show the model picker and instructions box, or the provider setup when none is connected. */
   const openAi = async () => {
-    if (!file || ai.kind === 'running') return
+    if (aiRunning) return
     if (ai.kind === 'compose') {
       setAi({ kind: 'idle' })
       return
@@ -280,40 +312,33 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
     setAi(status && !status.active ? { kind: 'setup' } : { kind: 'compose' })
   }
 
+  /** Resolve every conflicted file of the repo, not just this one, in one AI run. */
   const resolveWithAi = async () => {
-    if (!file || ai.kind === 'running') return
-    const built = buildConflictPrompt({ path, chunks, operation })
-    if (!built) {
-      setAi({ kind: 'error', message: 'These conflicts are too large for the AI to resolve in one reply. Resolve them by hand.' })
-      return
-    }
+    if (aiRunning) return
     if (!(await confirmDiscardEdits())) return
-    const { model, effort } = aiChoice
-    setAi({ kind: 'running', model, effort })
-    const asked = chunks
-    try {
-      const raw = await window.ai.complete(withUserNotes(built, aiChoice.notes), conflictMaxTokens(chunks), model || undefined, effort || undefined)
-      if (chunksRef.current !== asked) return
-      const { lines, notes } = parseConflictResolutions(raw, conflictCount)
-      if (lines.every((l) => l === null)) throw new Error('The AI returned no usable resolution. Try again, or resolve by hand.')
-      const cleared = choices.map(() => ({ ours: false, theirs: false }))
-      setChoices(cleared)
-      setOverrides(lines)
-      setOutput(render(cleared, lines))
-      setEdited(false)
-      setAi({ kind: 'done', notes, resolved: lines.map((l) => l !== null), model })
-      const first = lines.findIndex((l) => l === null)
-      if (first >= 0) goTo(first)
-    } catch (e) {
-      if (chunksRef.current === asked) setAi({ kind: 'error', message: (e as Error).message })
-    }
+    setAi({ kind: 'idle' })
+    const { model, effort, notes } = aiChoice
+    void resolveAllWithAi(repo.path, { model, modelName: aiChoice.status?.active?.model, effort, notes, operation })
   }
+
+  // opened by "Resolve all with AI" outside the view
+  useEffect(() => {
+    if (compose) void openAi()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compose])
 
   const reset = () => {
     void updateChoices(
       choices.map(() => ({ ours: false, theirs: false })),
       []
-    ).then((ok) => ok && setAi({ kind: 'idle' }))
+    ).then((ok) => {
+      if (!ok) return
+      setAi({ kind: 'idle' })
+      if (aiResult) {
+        appliedAi.current = false
+        discardFile(repo.path, path)
+      }
+    })
   }
 
   /** Keep the line numbers and conflict bands of the output under its text. */
@@ -415,6 +440,27 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
     const order = conflictedFiles.map((f) => f.path)
     const message = successMessage()
     if (await run('Resolving conflict', (r) => window.git.resolveConflict(r, path, output), { success: message, log: false })) advance(order)
+  }
+
+  /** This file as the view shows it, when it is ready to save; else left alone. */
+  const currentReady = twoSidedFile(file) && (conflictCount - resolvedCount === 0 || edited)
+  const saveCount = savableCount(repo.path, session) - (sessionSavable(session, path) ? 1 : 0) + (currentReady && fileIndex >= 0 ? 1 : 0)
+
+  const saveAll = async () => {
+    if (
+      !(await confirm(
+        `Save ${saveCount} resolved ${saveCount === 1 ? 'file' : 'files'}?`,
+        'Each file is written as resolved and marked resolved (this file with your picks and edits). Files with conflicts left open stay conflicted for you to review.',
+        { confirmLabel: 'Save' }
+      ))
+    )
+      return
+    const order = conflictedFiles.map((f) => f.path)
+    const written = await saveAiResolutions(repo.path, currentReady ? { path, content: output } : { path, skip: true })
+    if (!written.length) return
+    const left = new Set((useStore.getState().repos[repo.path]?.status?.conflicted ?? []).map((f) => f.path))
+    if (left.size === 0) return close()
+    if (!left.has(path)) openFile(order.find((p) => left.has(p)) ?? [...left][0])
   }
 
   const takeWhole = async (side: Side) => {
@@ -532,22 +578,22 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
         </span>
       )}
       <span className="grow" />
-      {conflictCount > 0 && (
+      {(conflictCount > 0 || conflictedFiles.length > 1) && (
         <button
           className="btn small"
-          disabled={ai.kind === 'running'}
-          title="Let AI merge both sides of every conflict; you pick the model, can add instructions, and review the output before saving"
+          disabled={aiRunning}
+          title={`Let AI merge every conflict${conflictedFiles.length > 1 ? ` of all ${conflictedFiles.length} conflicted files` : ''} in one go; you pick the model, can add instructions, and review the output before saving`}
           onClick={() => void openAi()}
         >
-          {ai.kind === 'running' ? <span className="spinner small" /> : <Icon name="sparkle" size={12} />} {ai.kind === 'running' ? 'Resolving…' : 'Resolve with AI'}
+          {aiRunning ? <span className="spinner small" /> : <Icon name="sparkle" size={12} />} {aiRunning ? 'Resolving…' : conflictedFiles.length > 1 ? 'Resolve all with AI' : 'Resolve with AI'}
         </button>
       )}
       {conflictCount > 0 && (
-        <button className="btn small" disabled={ai.kind === 'running' || (resolvedCount === 0 && !edited)} title="Clear every pick and manual edit" onClick={reset}>
+        <button className="btn small" disabled={locked || (resolvedCount === 0 && !edited)} title="Clear every pick, manual edit and AI resolution of this file" onClick={reset}>
           Reset
         </button>
       )}
-      <button className="btn small primary" disabled={ai.kind === 'running'} title={`Write the output to the file and mark it resolved (${formatKeys('mod+s')})`} onClick={() => void save()}>
+      <button className="btn small primary" disabled={locked} title={`Write the output to the file and mark it resolved (${formatKeys('mod+s')})`} onClick={() => void save()}>
         <Icon name="check" size={12} /> Save & mark resolved
       </button>
     </div>
@@ -560,37 +606,103 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
     </div>
   )
 
+  const aiResolved = overrides.map((o) => o !== null)
+  const aiDone = aiResult && !locked ? aiResult : null
+  const aiSection = (
+    <>
+      {ai.kind === 'setup' && (
+        <div className="ai-merge">
+          <AiQuickSetup
+            why="to resolve these conflicts"
+            onConnected={(s) => s.active && void aiChoice.refresh().then(() => setAi({ kind: 'compose' }))}
+            onDismiss={() => setAi({ kind: 'idle' })}
+          />
+        </div>
+      )}
+      {ai.kind === 'compose' && (
+        <div className="ai-merge">
+          <AiTaskOptions
+            choice={aiChoice}
+            placeholder="Your instructions for the AI (optional), e.g. “keep the new API from B, but the logging from A”. ⌘/Ctrl+Enter to resolve."
+            onSubmit={() => void resolveWithAi()}
+          >
+            <button className="btn small" onClick={() => setAi({ kind: 'idle' })}>
+              Cancel
+            </button>
+            <button className="btn small primary" onClick={() => void resolveWithAi()}>
+              <Icon name="sparkle" size={12} />{' '}
+              {conflictedFiles.length > 1 ? `Resolve all ${conflictedFiles.length} files` : `Resolve ${conflictCount === 1 ? 'conflict' : `${conflictCount} conflicts`}`}
+            </button>
+          </AiTaskOptions>
+        </div>
+      )}
+      {session && <AiResolvePanel repo={repo.path} session={session} current={path} saveCount={saveCount} onSaveAll={() => void saveAll()} />}
+      {aiDone && (
+        <div className="ai-merge">
+          <div className="ai-merge-head">
+            <Icon name="sparkle" size={13} />
+            <b>
+              This file: AI resolved {aiDone.lines.filter((l) => l !== null).length} of {conflictCount} {conflictCount === 1 ? 'conflict' : 'conflicts'}.
+            </b>
+            <span className="muted">Review the output; picking a side takes a conflict back.</span>
+            <span className="grow" />
+            <button className="btn small" onClick={reset}>
+              Discard for this file
+            </button>
+          </div>
+          {aiDone.notes.map((note, i) => (
+            <div key={i} className="ai-merge-note">
+              <button className="btn ghost small" onClick={() => goTo(i)}>
+                Conflict {i + 1}
+              </button>
+              {aiResolved[i] ? (
+                <span>{note ?? 'Resolved.'}</span>
+              ) : choices[i]?.ours || choices[i]?.theirs ? (
+                <span className="muted">You picked the sides by hand.</span>
+              ) : (
+                <span className="field-error">{aiDone.lines[i] ? 'Taken back from the AI; pick a side.' : 'No usable resolution; pick a side.'}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+
   if (error) return frame(<div className="view-message">{error}</div>)
   if (!file) return frame(<div className="view-message">Loading conflict…</div>)
   if (file.ours === null || file.theirs === null) {
     const deletedHere = file.ours === null
     return frame(
-      <div className="view-message">
-        <Icon name="warning" size={20} />
-        <div>
-          {deletedHere ? (
-            <>
-              Deleted on <b>A · {sides.ours.title}</b> and modified on <b>B · {sides.theirs.title}</b>.
-            </>
-          ) : (
-            <>
-              Modified on <b>A · {sides.ours.title}</b> and deleted on <b>B · {sides.theirs.title}</b>.
-            </>
-          )}
+      <>
+        {aiSection}
+        <div className="view-message">
+          <Icon name="warning" size={20} />
+          <div>
+            {deletedHere ? (
+              <>
+                Deleted on <b>A · {sides.ours.title}</b> and modified on <b>B · {sides.theirs.title}</b>.
+              </>
+            ) : (
+              <>
+                Modified on <b>A · {sides.ours.title}</b> and deleted on <b>B · {sides.theirs.title}</b>.
+              </>
+            )}
+          </div>
+          <div className="merge-choice">
+            <button className="merge-choice-card" onClick={() => void takeWhole('ours')}>
+              <SideBadge side="ours" />
+              <b>{deletedHere ? 'Keep it deleted' : 'Keep the file'}</b>
+              <span className="muted">{deletedHere ? 'Remove the file, as A did' : 'Keep A’s modified version'}</span>
+            </button>
+            <button className="merge-choice-card" onClick={() => void takeWhole('theirs')}>
+              <SideBadge side="theirs" />
+              <b>{deletedHere ? 'Keep the file' : 'Delete the file'}</b>
+              <span className="muted">{deletedHere ? 'Keep B’s modified version' : 'Remove the file, as B did'}</span>
+            </button>
+          </div>
         </div>
-        <div className="merge-choice">
-          <button className="merge-choice-card" onClick={() => void takeWhole('ours')}>
-            <SideBadge side="ours" />
-            <b>{deletedHere ? 'Keep it deleted' : 'Keep the file'}</b>
-            <span className="muted">{deletedHere ? 'Remove the file, as A did' : 'Keep A’s modified version'}</span>
-          </button>
-          <button className="merge-choice-card" onClick={() => void takeWhole('theirs')}>
-            <SideBadge side="theirs" />
-            <b>{deletedHere ? 'Keep the file' : 'Delete the file'}</b>
-            <span className="muted">{deletedHere ? 'Keep B’s modified version' : 'Remove the file, as B did'}</span>
-          </button>
-        </div>
-      </div>
+      </>
     )
   }
 
@@ -600,7 +712,6 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
     else refs.current.delete(k)
   }
 
-  const aiResolved = overrides.map((o) => o !== null)
   const outputLines = output.split('\n').length - (output.endsWith('\n') ? 1 : 0)
   const gutter = Array.from({ length: Math.max(1, outputLines) }, (_, i) => i + 1).join('\n')
 
@@ -615,7 +726,7 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
         <span className="grow" />
         <button
           className="btn ghost small"
-          disabled={ai.kind === 'running'}
+          disabled={locked}
           title={`Resolve the whole file with ${LETTER[side]}'s version and mark it resolved`}
           onClick={() => void takeWhole(side)}
         >
@@ -647,84 +758,7 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
   return frame(
     <>
       {tools}
-      {ai.kind === 'setup' && (
-        <div className="ai-merge">
-          <AiQuickSetup
-            why="to resolve these conflicts"
-            onConnected={(s) => s.active && void aiChoice.refresh().then(() => setAi({ kind: 'compose' }))}
-            onDismiss={() => setAi({ kind: 'idle' })}
-          />
-        </div>
-      )}
-      {ai.kind === 'compose' && (
-        <div className="ai-merge">
-          <AiTaskOptions
-            choice={aiChoice}
-            placeholder="Your instructions for the AI (optional), e.g. “keep the new API from B, but the logging from A”. ⌘/Ctrl+Enter to resolve."
-            onSubmit={() => void resolveWithAi()}
-          >
-            <button className="btn small" onClick={() => setAi({ kind: 'idle' })}>
-              Cancel
-            </button>
-            <button className="btn small primary" onClick={() => void resolveWithAi()}>
-              <Icon name="sparkle" size={12} /> Resolve {conflictCount === 1 ? 'conflict' : `${conflictCount} conflicts`}
-            </button>
-          </AiTaskOptions>
-        </div>
-      )}
-      {ai.kind === 'running' && (
-        <div className="ai-merge">
-          <div className="ai-merge-head">
-            <span className="spinner small" />
-            <span className="muted">
-              Resolving with {ai.model ? modelLabel(ai.model) : 'AI'}
-              {ai.effort && ` · ${effortLabel(ai.effort).toLowerCase()} effort`}…
-            </span>
-          </div>
-        </div>
-      )}
-      {ai.kind === 'error' && (
-        <div className="ai-merge">
-          <div className="ai-merge-head">
-            <Icon name="sparkle" size={13} />
-            <span className="field-error">{ai.message}</span>
-            <span className="grow" />
-            <button className="icon-btn" title="Dismiss" aria-label="Dismiss" onClick={() => setAi({ kind: 'idle' })}>
-              <Icon name="x" size={12} />
-            </button>
-          </div>
-        </div>
-      )}
-      {ai.kind === 'done' && (
-        <div className="ai-merge">
-          <div className="ai-merge-head">
-            <Icon name="sparkle" size={13} />
-            <b>
-              AI resolved {ai.resolved.filter(Boolean).length} of {conflictCount} {conflictCount === 1 ? 'conflict' : 'conflicts'}.
-            </b>
-            {ai.model && <span className="muted">({modelLabel(ai.model)})</span>}
-            <span className="muted">Review the output before saving; picking a side takes a conflict back.</span>
-            <span className="grow" />
-            <button className="btn small" onClick={reset}>
-              Discard AI result
-            </button>
-          </div>
-          {ai.notes.map((note, i) => (
-            <div key={i} className="ai-merge-note">
-              <button className="btn ghost small" onClick={() => goTo(i)}>
-                Conflict {i + 1}
-              </button>
-              {aiResolved[i] ? (
-                <span>{note ?? 'Resolved.'}</span>
-              ) : choices[i]?.ours || choices[i]?.theirs ? (
-                <span className="muted">You picked the sides by hand.</span>
-              ) : (
-                <span className="field-error">{ai.resolved[i] ? 'Taken back from the AI; pick a side.' : 'No usable resolution; pick a side.'}</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {aiSection}
       <div className="merge">
         <div className="merge-top">
           {pane('ours')}
@@ -773,7 +807,7 @@ export function ConflictView({ repo, path }: { repo: RepoTab; path: string }) {
                 spellCheck={false}
                 wrap="off"
                 aria-label="Merged output"
-                readOnly={ai.kind === 'running'}
+                readOnly={locked}
                 value={output}
                 onScroll={syncOutputLayers}
                 onChange={(e) => {

@@ -5,7 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { IntegrationsApi } from '@shared/integrations'
 import { GIT_METHODS } from '@shared/gitMethods'
-import { DEFAULT_PREFERENCES, IPC, type AiApi, type AppApi, type AppState, type GitApi, type Preferences, type TerminalApi } from '@shared/types'
+import { DEFAULT_PREFERENCES, IPC, type AiApi, type AiStreamEvent, type AppApi, type AppState, type GitApi, type Preferences, type TerminalApi } from '@shared/types'
 
 async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   try {
@@ -111,7 +111,13 @@ const ai: AiApi = {
   status: () => aiCall('status'),
   update: (settings, secrets) => aiCall('update', settings ?? null, secrets ?? null),
   complete: (prompt, maxTokens, model, effort) => aiCall('complete', prompt, maxTokens ?? null, model ?? null, effort || null),
-  verify: (credential, secret) => aiCall('verify', credential, secret ?? null)
+  verify: (credential, secret) => aiCall('verify', credential, secret ?? null),
+  stream(id, prompt, onEvent, opts = {}) {
+    const channel = new Channel<AiStreamEvent>()
+    channel.onmessage = onEvent
+    return call('ai_stream', { id, prompt, maxTokens: opts.maxTokens ?? null, model: opts.model || null, effort: opts.effort || null, onEvent: channel })
+  },
+  cancel: (id) => aiCall('cancel', id)
 }
 
 type TermEvent = { kind: 'data'; data: string } | { kind: 'exit'; code: number }

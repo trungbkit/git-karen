@@ -16,6 +16,7 @@ mod traffic_lights;
 mod types;
 mod updater;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -48,6 +49,8 @@ pub struct Backend {
     askpass: Option<Arc<askpass::AskPass>>,
     store: Mutex<AppStateStore>,
     ai: Mutex<AiStore>,
+    /// Streamed AI requests still running, by the renderer's id: sending stops one
+    ai_streams: Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>,
     ptys: Arc<PtyManager>,
     pub zoom: Mutex<f64>,
     window_seq: AtomicUsize,
@@ -201,8 +204,39 @@ async fn ai_call(backend: State<'_, Backend>, method: String, args: Vec<Value>) 
             let resolved = snapshot().resolve().await?.with_model(a.get(2)?).with_effort(a.get(3)?);
             to_value(ai::complete(&resolved, &a.get::<String>(0)?, a.get(1)?).await?)
         }
+        "cancel" => {
+            // dropping the request's future kills its curl
+            if let Some(stop) = backend.ai_streams.lock().unwrap().remove(&a.get::<String>(0)?) {
+                let _ = stop.send(());
+            }
+            Ok(Value::Null)
+        }
         _ => Err(format!("Unknown method: {method}")),
     }
+}
+
+/// Send one prompt and pass the reply to `on_event` as the model writes it; `ai_call("cancel", id)` stops it.
+#[tauri::command]
+async fn ai_stream(
+    backend: State<'_, Backend>,
+    id: String,
+    prompt: String,
+    max_tokens: Option<u32>,
+    model: Option<String>,
+    effort: Option<String>,
+    on_event: Channel<ai::StreamEvent>,
+) -> Result<ai::StreamReply, String> {
+    let snapshot = tokio::task::block_in_place(|| backend.ai.lock().unwrap().snapshot());
+    let resolved = snapshot.resolve().await?.with_model(model).with_effort(effort);
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    backend.ai_streams.lock().unwrap().insert(id.clone(), stop);
+    let sink = move |e: ai::StreamEvent| drop(on_event.send(e));
+    let result = tokio::select! {
+        r = ai::stream(&resolved, &prompt, max_tokens, &sink) => r,
+        _ = stopped => Err(ai::CANCELLED.to_string()),
+    };
+    backend.ai_streams.lock().unwrap().remove(&id);
+    result
 }
 
 fn dim(v: f64) -> u16 {
@@ -384,6 +418,7 @@ pub fn run() {
                 askpass,
                 store: Mutex::new(AppStateStore::new(state_file(&handle))),
                 ai: Mutex::new(AiStore::new(state_file(&handle).with_file_name("ai.json"))),
+                ai_streams: Mutex::new(HashMap::new()),
                 ptys: Arc::new(PtyManager::default()),
                 zoom: Mutex::new(1.0),
                 window_seq: AtomicUsize::new(0),
@@ -431,7 +466,7 @@ pub fn run() {
                 window.app_handle().state::<Backend>().ptys.kill_owner(window.label());
             }
         })
-        .invoke_handler(tauri::generate_handler![git_call, app_call, ai_call, integrations::integrations_call, term_create, term_write, term_resize, term_kill])
+        .invoke_handler(tauri::generate_handler![git_call, app_call, ai_call, ai_stream, integrations::integrations_call, term_create, term_write, term_resize, term_kill])
         .build(tauri::generate_context!())
         .expect("error while building Karen");
 

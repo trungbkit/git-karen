@@ -1053,9 +1053,33 @@ export interface AiApi {
    * (Claude only) lets it think at that level instead of as little as possible.
    */
   complete(prompt: string, maxTokens?: number, model?: string, effort?: AiEffort): Promise<string>
+  /**
+   * Like `complete`, but `onEvent` gets the reply as the model writes it (and its thinking, when it shares any). `id`
+   * names the request for `cancel`, which makes it fail with `AI_CANCELLED`.
+   */
+  stream(id: string, prompt: string, onEvent: (e: AiStreamEvent) => void, opts?: { maxTokens?: number; model?: string; effort?: AiEffort }): Promise<AiStreamReply>
+  cancel(id: string): Promise<void>
   /** Test one credential with a tiny request: the typed `secret` (not saved), or else the saved or environment one */
   verify(credential: AiCredential, secret?: string): Promise<AiVerified>
 }
+
+/** What a streamed AI request reports while it runs (ai::StreamEvent in src-tauri/src/ai.rs). */
+export type AiStreamEvent =
+  /** Connection progress, retries and warnings */
+  | { kind: 'status'; text: string }
+  /** Reasoning the model shares while it works */
+  | { kind: 'thinking'; text: string }
+  /** The next piece of the reply */
+  | { kind: 'text'; text: string }
+
+export interface AiStreamReply {
+  text: string
+  /** The reply stopped at the token limit, so its end is missing */
+  truncated: boolean
+}
+
+/** The error message of a stream stopped with `ai.cancel` (CANCELLED in src-tauri/src/ai.rs). */
+export const AI_CANCELLED = 'Cancelled'
 
 /** Built-in terminal (portable-pty in the Rust backend), exposed as `window.term`. */
 export interface TerminalApi {

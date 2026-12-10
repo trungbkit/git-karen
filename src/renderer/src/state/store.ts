@@ -37,7 +37,8 @@ export type CenterView =
   | { kind: 'graph' }
   /** `cwd` reads the diff from another worktree (read-only) instead of this repo */
   | { kind: 'diff'; target: DiffTarget; cwd?: string }
-  | { kind: 'conflict'; path: string }
+  /** `compose` opens the AI options right away, to resolve every conflicted file */
+  | { kind: 'conflict'; path: string; compose?: boolean }
   | { kind: 'rebase'; onto: string; shas: string[] }
   | { kind: 'history'; path: string; blame: boolean }
   /** HEAD reflog, for recovering lost commits */
