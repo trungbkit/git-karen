@@ -13,10 +13,12 @@ import {
   setActiveSession,
   setTerminalFontSize,
   setTerminalHeight,
+  DEFAULT_TERMINAL_HEIGHT,
   toggleTerminal,
   useTerminals
 } from '../state/terminals'
 import { Icon } from '../ui/Icon'
+import { PaneSplitter } from '../ui/PaneSplitter'
 import { showContextMenu } from '../ui/ContextMenu'
 import { shortcutFor } from '../keybindings'
 import { agentMenuItems, refreshAgentAvailability } from '../actions/agentActions'
@@ -74,27 +76,19 @@ export function TerminalPanel({ repo }: { repo: RepoTab }) {
     }
   }, [activeKey])
 
-  const startResize = (e: React.MouseEvent) => {
-    e.preventDefault()
-    const startY = e.clientY
-    const startH = height
-    const max = Math.max(MIN_HEIGHT, (panel.current?.parentElement?.clientHeight ?? 600) - 120)
-    const move = (ev: MouseEvent) => setTerminalHeight(Math.min(max, Math.max(MIN_HEIGHT, startH + startY - ev.clientY)))
-    const up = () => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
-      document.body.classList.remove('resizing-row')
-    }
-    document.body.classList.add('resizing-row')
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
-  }
-
   if (!activeKey) return null
 
   return (
     <div className="term-panel" ref={panel} style={{ height }}>
-      <div className="term-resize" onMouseDown={startResize} />
+      <PaneSplitter
+        label="Resize the terminal"
+        grows={-1}
+        size={() => panel.current?.getBoundingClientRect().height ?? height}
+        limits={() => [MIN_HEIGHT, Math.max(MIN_HEIGHT, (panel.current?.parentElement?.clientHeight ?? 600) - 120)]}
+        onResize={(px) => panel.current && (panel.current.style.height = `${px}px`)}
+        onCommit={setTerminalHeight}
+        onReset={() => setTerminalHeight(DEFAULT_TERMINAL_HEIGHT)}
+      />
       <div className="term-header">
         <div className="term-tabs">
           {sessions.map((m) => (

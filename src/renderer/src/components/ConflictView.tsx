@@ -13,6 +13,7 @@ import { AiQuickSetup } from './AiQuickSetup'
 import { AiTaskOptions, useAiTaskChoice } from './AiTaskOptions'
 import { AiResolvePanel } from './AiResolvePanel'
 import { pathLabel } from './FileList'
+import { applyShare, PaneSplitter, ratioOf, shareVars, useStoredSize } from '../ui/PaneSplitter'
 import '../styles/detail.css'
 
 type Side = 'ours' | 'theirs'
@@ -23,6 +24,16 @@ const LETTER: Record<Side, 'A' | 'B'> = { ours: 'A', theirs: 'B' }
 const LINE_H = 20
 /** Top padding of the output textarea. */
 const OUT_PAD = 4
+/** Height the A/B panes and the output each keep, and width A and B each keep, when the splits are dragged. */
+const SPLIT_MIN_H = 96
+const SPLIT_MIN_W = 160
+/** Share of the height the A/B panes take over the output, and share of the width A takes next to B */
+const ROWS_KEY = 'kc.conflictSplit'
+const COLS_KEY = 'kc.conflictColumns'
+/** Whether the AI's notes on the open file are shown */
+const NOTES_KEY = 'kc.conflictAiNotes'
+
+const isRatio = (v: number) => v > 0 && v < 1
 
 /** Getting ready to resolve with AI; the run itself and its results live in state/aiResolve.ts, for every file. */
 type AiState =
@@ -200,6 +211,9 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
   const outputRef = useRef<HTMLTextAreaElement>(null)
   const gutterRef = useRef<HTMLDivElement>(null)
   const bandsRef = useRef<HTMLDivElement>(null)
+  const [rowShare, setRowShare] = useStoredSize(ROWS_KEY, isRatio)
+  const [colShare, setColShare] = useStoredSize(COLS_KEY, isRatio)
+  const [notesHidden, setNotesHidden] = useStoredSize(NOTES_KEY, (v) => v === 0)
 
   const operation = repo.status?.operation
   const sides = sideInfo(operation, repo.status?.branch)
@@ -646,11 +660,21 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
             </b>
             <span className="muted">Review the output; picking a side takes a conflict back.</span>
             <span className="grow" />
+            {aiDone.notes.length > 0 && (
+              <button
+                className="btn ghost small"
+                aria-expanded={notesHidden === null}
+                title={notesHidden === null ? 'Hide the AI’s notes on each conflict' : 'Show the AI’s notes on each conflict'}
+                onClick={() => setNotesHidden(notesHidden === null ? 0 : null)}
+              >
+                <Icon name={notesHidden === null ? 'chevron-up' : 'chevron-down'} size={12} /> Notes
+              </button>
+            )}
             <button className="btn small" onClick={reset}>
               Discard for this file
             </button>
           </div>
-          {aiDone.notes.map((note, i) => (
+          {notesHidden === null && aiDone.notes.map((note, i) => (
             <div key={i} className="ai-merge-note">
               <button className="btn ghost small" onClick={() => goTo(i)}>
                 Conflict {i + 1}
@@ -759,11 +783,30 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
     <>
       {tools}
       {aiSection}
-      <div className="merge">
-        <div className="merge-top">
+      <div className="merge" style={shareVars('merge-rows', rowShare ?? 0.5)}>
+        <div className="merge-top" style={shareVars('merge-cols', colShare ?? 0.5)}>
           {pane('ours')}
+          <PaneSplitter
+            label="Resize A against B"
+            axis="x"
+            grows={1}
+            size={(el) => (el.previousElementSibling as HTMLElement).getBoundingClientRect().width}
+            limits={(el) => [SPLIT_MIN_W, el.parentElement!.getBoundingClientRect().width - SPLIT_MIN_W]}
+            onResize={(px, el) => applyShare(el.parentElement!, 'merge-cols', px / el.parentElement!.getBoundingClientRect().width)}
+            onCommit={(px, el) => setColShare(ratioOf(px, el.parentElement!.getBoundingClientRect().width))}
+            onReset={() => setColShare(null)}
+          />
           {pane('theirs')}
         </div>
+        <PaneSplitter
+          label="Resize the A and B panes against the output"
+          grows={1}
+          size={(el) => (el.previousElementSibling as HTMLElement).getBoundingClientRect().height}
+          limits={(el) => [SPLIT_MIN_H, el.parentElement!.getBoundingClientRect().height - SPLIT_MIN_H]}
+          onResize={(px, el) => applyShare(el.parentElement!, 'merge-rows', px / el.parentElement!.getBoundingClientRect().height)}
+          onCommit={(px, el) => setRowShare(ratioOf(px, el.parentElement!.getBoundingClientRect().height))}
+          onReset={() => setRowShare(null)}
+        />
         <div className="merge-output">
           <div className="merge-pane-head">
             <Icon name="file" size={12} />

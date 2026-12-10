@@ -20,10 +20,12 @@ import {
   SUMMARY_LIMIT,
   SUMMARY_SOFT_LIMIT,
   templateDraft,
-  withConventional
+  withConventional,
+  wrapDescription
 } from '../smart/message'
 import { commitTitle } from '../smart/text'
 import { committedOpenFile } from '../util/committedFile'
+import { applyShare, PaneSplitter, ratioOf, shareVars, useStoredSize } from '../ui/PaneSplitter'
 import '../styles/detail.css'
 import '../styles/staging.css'
 
@@ -55,6 +57,24 @@ interface SigningChoice {
 const signing = new Map<string, SigningChoice>()
 
 const NO_HISTORY: string[] = []
+
+/** The commit description box: its smallest height, and the height the file lists keep when it is dragged taller. */
+const DESC_MIN = 64
+const LISTS_MIN = 96
+const DESC_HEIGHT_KEY = 'kc.commitDescHeight'
+/** Share of the lists' height the unstaged list takes over the staged one, once dragged; the height each keeps */
+const LISTS_SHARE_KEY = 'kc.stageListsShare'
+const LIST_MIN = 56
+
+/** Height the unstaged and staged lists share: the lists' height less a conflicted list's. */
+function listsRoom(splitter: HTMLElement): number {
+  const lists = splitter.parentElement!
+  const conflicted = lists.querySelector<HTMLElement>(':scope > .conflicted')
+  return lists.getBoundingClientRect().height - (conflicted?.getBoundingClientRect().height ?? 0)
+}
+/** Grid rows of the lists once the split between unstaged and staged is dragged: each keeps its header in view, and a
+ *  conflicted list keeps its own row. */
+const listRows = (conflicts: boolean) => `${conflicts ? 'minmax(0, auto) ' : ''}minmax(32px, var(--lists-a)) 0 minmax(32px, var(--lists-b))`
 
 /** Repo config the composer reads: whether commits are signed by default, and who the user is */
 interface ComposerConfig {
@@ -91,6 +111,9 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
   const [filter, setFilter] = useState<string | null>(null)
   const summaryRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const descRef = useRef<HTMLTextAreaElement>(null)
+  const [descHeight, setDescHeight] = useStoredSize(DESC_HEIGHT_KEY, (v) => v >= DESC_MIN)
+  const [listsShare, setListsShare] = useStoredSize(LISTS_SHARE_KEY, (v) => v > 0 && v < 1)
 
   const selected =
     repo.center.kind === 'diff' && repo.center.target.kind === 'working' ? repo.center.target : null
@@ -472,9 +495,12 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
           </button>
         </div>
       )}
-      <div className="stage-lists">
+      <div
+        className={`stage-lists ${listsShare !== null ? 'shared' : ''}`}
+        style={listsShare !== null ? { gridTemplateRows: listRows(conflicted.length > 0), ...shareVars('lists', listsShare) } : undefined}
+      >
         {conflicted.length > 0 && (
-          <div className="stage-section">
+          <div className="stage-section conflicted">
             <div className="section-head" style={{ color: 'var(--danger)' }}>
               <Icon name="warning" size={12} />
               <span>Conflicted</span>
@@ -557,6 +583,20 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
             />
           )}
         </div>
+        <PaneSplitter
+          label="Resize the unstaged files against the staged files"
+          grows={1}
+          size={(el) => (el.previousElementSibling as HTMLElement).getBoundingClientRect().height}
+          limits={(el) => [LIST_MIN, listsRoom(el) - LIST_MIN]}
+          onResize={(px, el) => {
+            const lists = el.parentElement!
+            lists.classList.add('shared')
+            lists.style.gridTemplateRows = listRows(conflicted.length > 0)
+            applyShare(lists, 'lists', px / listsRoom(el))
+          }}
+          onCommit={(px, el) => setListsShare(ratioOf(px, listsRoom(el)))}
+          onReset={() => setListsShare(null)}
+        />
         <div className="stage-section">
           <div className="section-head">
             <span>Staged files</span>
@@ -606,6 +646,18 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
           )}
         </div>
       </div>
+      <PaneSplitter
+        label="Resize the commit message box"
+        grows={-1}
+        size={() => descRef.current?.getBoundingClientRect().height ?? DESC_MIN}
+        limits={(el) => {
+          const lists = (el.previousElementSibling as HTMLElement).getBoundingClientRect().height
+          return [DESC_MIN, (descRef.current?.getBoundingClientRect().height ?? DESC_MIN) + lists - LISTS_MIN]
+        }}
+        onResize={(px) => descRef.current && (descRef.current.style.height = `${px}px`)}
+        onCommit={setDescHeight}
+        onReset={() => setDescHeight(null)}
+      />
       <div className="composer" onKeyDown={onComposerKey}>
         {conventional && (
           <div className="composer-cc">
@@ -641,6 +693,7 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
         <div className="composer-summary">
           <input
             ref={summaryRef}
+            maxLength={SUMMARY_LIMIT}
             className="commit-message-input"
             placeholder="Commit summary"
             aria-label="Commit summary (⌘/Ctrl+Enter commits)"
@@ -652,7 +705,7 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
           />
           <span
             className={`counter ${draft.summary.length > SUMMARY_LIMIT ? 'over' : draft.summary.length > SUMMARY_SOFT_LIMIT ? 'near' : ''}`}
-            title={`${draft.summary.length} characters; aim for ${SUMMARY_SOFT_LIMIT}, at most ${SUMMARY_LIMIT}`}
+            title={`${draft.summary.length} of at most ${SUMMARY_LIMIT} characters; logs and git hosts show about the first ${SUMMARY_SOFT_LIMIT}`}
           >
             {SUMMARY_LIMIT - draft.summary.length}
           </span>
@@ -662,11 +715,18 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
             {lint.map((w) => (
               <span key={w.rule}>
                 <Icon name="warning" size={11} /> {w.message}
+                {w.rule === 'body-length' && (
+                  <button className="link-btn" title="Break the long description lines at 72 characters; code and trailers stay as they are" onClick={() => setDraft({ description: wrapDescription(draft.description) })}>
+                    Wrap
+                  </button>
+                )}
               </span>
             ))}
           </div>
         )}
         <textarea
+          ref={descRef}
+          style={descHeight ? { height: descHeight } : undefined}
           aria-label="Commit description"
           placeholder="Description"
           value={draft.description}

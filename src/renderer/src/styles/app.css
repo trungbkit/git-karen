@@ -80,6 +80,20 @@ input[type='checkbox']:focus-visible, input[type='radio']:focus-visible, input[t
 .splitter.active::after, .splitter:focus-visible::after { opacity: 1; transition-delay: 0s; }
 body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-select: none; }
 
+/* pane splitters (ui/PaneSplitter): zero-size in the flow, with a 7px grab area straddling the border between two parts */
+.pane-splitter { flex: none; position: relative; z-index: 5; outline: none; }
+.pane-splitter.y { height: 0; }
+.pane-splitter.x { width: 0; }
+.pane-splitter::before { content: ''; position: absolute; }
+.pane-splitter.y::before { left: 0; right: 0; top: -4px; height: 7px; cursor: row-resize; }
+.pane-splitter.x::before { top: 0; bottom: 0; left: -4px; width: 7px; cursor: col-resize; }
+.pane-splitter::after { content: ''; position: absolute; background: var(--accent); opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.pane-splitter.y::after { left: 0; right: 0; top: -1px; height: 2px; }
+.pane-splitter.x::after { top: 0; bottom: 0; left: -1px; width: 2px; }
+.pane-splitter:hover::after { opacity: 0.6; transition-delay: 0.15s; }
+.pane-splitter.active::after, .pane-splitter:focus-visible::after { opacity: 1; transition-delay: 0s; }
+body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-select: none; }
+
 /* modal */
 .modal-overlay { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: flex-start; justify-content: center; padding-top: 10vh; z-index: 100; }
 .modal { background: var(--bg-panel-2); border: 1px solid var(--border-strong); border-radius: 10px; min-width: 420px; max-width: 90vw; max-height: 80vh; display: flex; flex-direction: column; box-shadow: var(--shadow-modal); }

@@ -125,17 +125,21 @@
 
 /* staging */
 /* Lists share the height equally and scroll on their own; a short list only takes the space it needs. */
-.stage-lists { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, auto); align-content: start; }
+.stage-lists { flex: 1; min-height: 72px; display: grid; grid-auto-rows: minmax(0, auto); align-content: start; }
 .stage-section { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+/* Once the split between unstaged and staged is dragged they fill the height by its shares; conflicts keep a capped row. */
+.stage-lists.shared > .conflicted { max-height: 33vh; }
 .stage-section > .section-head { flex: none; }
 .stage-filter { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border); color: var(--text-secondary); }
 .stage-filter input { flex: 1; min-width: 0; }
-.composer { border-top: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg-panel-2); }
+/* The row splitter above the composer sets the description's height. When the panel gets too short for it, the file
+   lists give way down to their min-height, then the description down to its own. */
+.composer { border-top: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg-panel-2); min-height: 0; }
 .composer-summary { position: relative; }
 .composer-summary input { width: 100%; padding-right: 44px; }
 .composer-summary .counter { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--text-disabled); font-family: var(--font-mono); }
 .composer-summary .counter.over { color: var(--warning); }
-.composer textarea { width: 100%; resize: vertical; min-height: 64px; }
+.composer textarea { width: 100%; resize: none; min-height: 64px; flex: 0 1 auto; }
 .composer-opts { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
 .composer .btn.primary { justify-content: center; padding: 8px 12px; }
 .empty-list { padding: 10px 12px; color: var(--text-disabled); font-size: 12px; }
@@ -228,10 +232,11 @@
 .link-btn { border: none; background: none; padding: 0; font: inherit; color: var(--text-accent); cursor: pointer; }
 .link-btn:hover { text-decoration: underline; }
 
-.merge { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); flex: 1; min-height: 0; }
-.merge-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; border-bottom: 1px solid var(--border-strong); }
+/* A/B panes over the output, and A next to B: the pane splitters between them set the shares (ui/PaneSplitter shareVars) */
+.merge { display: grid; grid-template-rows: minmax(0, var(--merge-rows-a, 1fr)) 0 minmax(0, var(--merge-rows-b, 1fr)); flex: 1; min-height: 0; }
+.merge-top { display: grid; grid-template-columns: minmax(0, var(--merge-cols-a, 1fr)) 0 minmax(0, var(--merge-cols-b, 1fr)); min-height: 0; border-bottom: 1px solid var(--border-strong); }
 .merge-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.merge-pane + .merge-pane { border-left: 1px solid var(--border); }
+.merge-top > .merge-pane:last-child { border-left: 1px solid var(--border); }
 .merge-pane-head {
   display: flex; gap: 8px; align-items: center; height: 30px; flex: none; padding: 0 6px 0 10px; font-size: 12px; color: var(--text-secondary);
   border-bottom: 1px solid var(--border); background: var(--bg-panel-2); min-width: 0;

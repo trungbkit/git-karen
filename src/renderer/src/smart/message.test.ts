@@ -8,7 +8,8 @@ import {
   rememberMessage,
   scopesFromPaths,
   templateDraft,
-  withConventional
+  withConventional,
+  wrapDescription
 } from './message'
 
 const rules = (message: string, conventional = false) => lintCommitMessage(message, { conventional }).map((w) => w.rule)
@@ -19,10 +20,20 @@ describe('lintCommitMessage', () => {
     expect(rules('')).toEqual([])
   })
 
-  it('warns about a long summary', () => {
-    expect(rules('x'.repeat(72))).toEqual([])
-    const [w] = lintCommitMessage('x'.repeat(73))
-    expect(w).toEqual({ rule: 'title-length', message: 'Summary is 73 characters; keep it within 72.' })
+  it('warns about a summary over the limit', () => {
+    expect(rules('x'.repeat(200))).toEqual([])
+    const [w] = lintCommitMessage('x'.repeat(201))
+    expect(w).toEqual({ rule: 'title-length', message: 'Summary is 201 characters; keep it within 200.' })
+  })
+
+  it('warns about description lines that could be wrapped', () => {
+    const long = 'word '.repeat(20).trim()
+    expect(rules(`Fix it\n\n${long}`)).toEqual(['body-length'])
+    expect(rules(`Fix it\n\n${long}\n${long}`)).toEqual(['body-length'])
+    expect(lintCommitMessage(`Fix it\n\n${long}\n${long}`)[0].message).toBe('2 description lines are over 72 characters.')
+    // code, unbreakable words and trailers are not counted
+    expect(rules(`Fix it\n\n    ${long}\n\n\`\`\`\n${long}\n\`\`\`\n\nhttps://example.com/${'x'.repeat(80)}`)).toEqual([])
+    expect(rules(`Fix it\n\nCo-authored-by: ${'A '.repeat(40)}<a@x.io>`)).toEqual([])
   })
 
   it('warns about a trailing period but not an ellipsis', () => {
@@ -115,5 +126,28 @@ describe('rememberMessage', () => {
     expect(next).toHaveLength(HISTORY_LIMIT)
     expect(next[0]).toBe('new')
     expect(next).not.toContain(`m${HISTORY_LIMIT - 1}`)
+  })
+})
+
+describe('wrapDescription', () => {
+  it('breaks long prose lines at 72 and keeps short ones', () => {
+    const out = wrapDescription(`short line\n${'abcd '.repeat(30).trim()}`)
+    const lines = out.split('\n')
+    expect(lines[0]).toBe('short line')
+    expect(lines.slice(1).every((l) => l.length <= 72)).toBe(true)
+    expect(lines.slice(1).join(' ')).toBe('abcd '.repeat(30).trim())
+  })
+
+  it('continues list items under their text', () => {
+    const out = wrapDescription(`- ${'word '.repeat(20).trim()}\n12. ${'word '.repeat(20).trim()}`).split('\n')
+    expect(out[0].startsWith('- word')).toBe(true)
+    expect(out[1].startsWith('  word')).toBe(true)
+    expect(out.find((l) => l.startsWith('12. '))).toBeDefined()
+    expect(out[out.length - 1].startsWith('    word')).toBe(true)
+  })
+
+  it('leaves code, trailers and unbreakable lines alone', () => {
+    const text = `    ${'code '.repeat(20)}\n\nhttps://example.com/${'x'.repeat(80)}\n\nSigned-off-by: ${'Name '.repeat(15)}<n@x.io>`
+    expect(wrapDescription(text)).toBe(text)
   })
 })

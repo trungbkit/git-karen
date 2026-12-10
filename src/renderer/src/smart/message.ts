@@ -1,14 +1,16 @@
 // Commit message helpers for the composer: lint warnings, Conventional Commits prefixes and scopes, trailers
 // (Co-authored-by), commit.template drafts and the per-repo message history. Pure functions only.
 
-/** Summary length that starts to be long (counter turns amber) and the limit the lint warns about. */
-export const SUMMARY_SOFT_LIMIT = 50
-export const SUMMARY_LIMIT = 72
+/** Summary length that starts to be long (counter turns amber: git tools cut it about there) and the most it may be. */
+export const SUMMARY_SOFT_LIMIT = 72
+export const SUMMARY_LIMIT = 200
+/** Column commit descriptions are wrapped at */
+export const BODY_WRAP = 72
 export const HISTORY_LIMIT = 20
 
 export const CONVENTIONAL_TYPES = ['feat', 'fix', 'chore', 'docs', 'refactor', 'test', 'style', 'perf', 'ci', 'build', 'revert'] as const
 
-export type LintRule = 'title-length' | 'title-period' | 'blank-line' | 'conventional'
+export type LintRule = 'title-length' | 'title-period' | 'blank-line' | 'body-length' | 'conventional'
 
 export interface LintWarning {
   rule: LintRule
@@ -23,9 +25,9 @@ function stripped(message: string): string[] {
 }
 
 /**
- * Style warnings for a commit message (never a reason to refuse the commit): a title over 72 characters, a title
- * ending with a period, no blank line between the title and the body and, with `conventional`, a title that is not
- * `type(scope): description`.
+ * Style warnings for a commit message (never a reason to refuse the commit): a title over SUMMARY_LIMIT characters, a
+ * title ending with a period, no blank line between the title and the body, description lines that could be wrapped at
+ * BODY_WRAP and, with `conventional`, a title that is not `type(scope): description`.
  */
 export function lintCommitMessage(message: string, opts: { conventional?: boolean } = {}): LintWarning[] {
   const lines = stripped(message)
@@ -35,6 +37,9 @@ export function lintCommitMessage(message: string, opts: { conventional?: boolea
   if (title.length > SUMMARY_LIMIT) out.push({ rule: 'title-length', message: `Summary is ${title.length} characters; keep it within ${SUMMARY_LIMIT}.` })
   if (/[^.]\.$/.test(title) || title === '.') out.push({ rule: 'title-period', message: 'Summary ends with a period.' })
   if (lines.length > 1 && lines[1].trim()) out.push({ rule: 'blank-line', message: 'Leave a blank line between the summary and the description.' })
+  const long = overlongLines(lines.slice(1)).length
+  if (long)
+    out.push({ rule: 'body-length', message: `${long === 1 ? 'A description line is' : `${long} description lines are`} over ${BODY_WRAP} characters.` })
   if (opts.conventional && !parseConventional(title))
     out.push({ rule: 'conventional', message: 'Summary is not in Conventional Commits form: type(scope): description.' })
   return out
@@ -103,6 +108,51 @@ export function addTrailer(description: string, trailer: string): string {
   const last = text.split(/\n\s*\n/).pop()!.split('\n').filter((l) => !l.startsWith('#'))
   const inTrailers = last.length > 0 && last.every((l) => TRAILER_RE.test(l))
   return `${text}${inTrailers ? '\n' : '\n\n'}${trailer}`
+}
+
+// ----------------------------------------------------------------- wrapping
+
+/**
+ * Indexes of the lines longer than `width` that wrapping may break: not code (in a ``` fence or indented by 4), not a
+ * comment, not in the trailer block that ends the text, and with a space to break at.
+ */
+function overlongLines(lines: string[], width = BODY_WRAP): number[] {
+  const paragraphStart = lines.reduce((start, l, i) => (l.trim() ? start : i + 1), 0)
+  const tail = lines.slice(paragraphStart).filter((l) => l.trim())
+  const trailersFrom = tail.length > 0 && tail.every((l) => TRAILER_RE.test(l)) ? paragraphStart : lines.length
+  const out: number[] = []
+  let fenced = false
+  lines.forEach((l, i) => {
+    if (/^\s*```/.test(l)) fenced = !fenced
+    else if (!fenced && i < trailersFrom && l.length > width && !/^( {4}|\t)/.test(l) && !l.startsWith('#') && /\S\s+\S/.test(l.trim())) out.push(i)
+  })
+  return out
+}
+
+/** One line broken at spaces to `width`; list items ("- ", "1. ") continue under their text. */
+function wrapLine(line: string, width: number): string[] {
+  const m = /^(\s*)((?:[-*+]|\d+[.)])\s+)?/.exec(line)!
+  const lead = m[0]
+  const indent = m[1] + ' '.repeat(m[2]?.length ?? 0)
+  const out: string[] = []
+  let cur = lead
+  let empty = true
+  for (const word of line.slice(lead.length).split(/\s+/).filter(Boolean)) {
+    if (!empty && cur.length + 1 + word.length > width) {
+      out.push(cur)
+      cur = indent + word
+    } else cur += (empty ? '' : ' ') + word
+    empty = false
+  }
+  out.push(cur)
+  return out
+}
+
+/** A description with its long prose lines broken at `width` (code, trailers and short lines are kept as they are). */
+export function wrapDescription(text: string, width = BODY_WRAP): string {
+  const lines = text.replace(/\r/g, '').split('\n')
+  const long = new Set(overlongLines(lines, width))
+  return lines.flatMap((l, i) => (long.has(i) ? wrapLine(l, width) : [l])).join('\n')
 }
 
 // -------------------------------------------------------- drafts & history

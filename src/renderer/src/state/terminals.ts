@@ -82,13 +82,14 @@ interface TerminalsState {
 }
 
 const HEIGHT_KEY = 'kc.terminalHeight'
+export const DEFAULT_TERMINAL_HEIGHT = 260
 
 function readHeight(): number {
   try {
     const v = Number(localStorage.getItem(HEIGHT_KEY))
-    return v >= 100 ? v : 260
+    return v >= 100 ? v : DEFAULT_TERMINAL_HEIGHT
   } catch {
-    return 260
+    return DEFAULT_TERMINAL_HEIGHT
   }
 }
 
