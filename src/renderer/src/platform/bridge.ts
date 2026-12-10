@@ -81,6 +81,7 @@ const app: AppApi = {
   checkForUpdates: (download) => appCall('checkForUpdates', download ?? true),
   downloadUpdate: () => appCall('downloadUpdate'),
   installUpdate: () => appCall('installUpdate'),
+  agentUsage: () => appCall('agentUsage'),
   onUpdateStatus: (cb) => subscribe(IPC.update, cb),
   onRepoChanged: (cb) => subscribe(IPC.repoChanged, cb),
   onWatchFailed: (cb) => subscribe(IPC.watchFailed, cb),

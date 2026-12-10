@@ -1,5 +1,6 @@
 // Tauri shell: wires the git service, AI providers, app state, terminals and menu to the renderer.
 // The renderer reaches the backend only through the commands below (see src/renderer/src/platform/bridge.ts).
+mod agent_usage;
 mod ai;
 mod app_state;
 pub mod askpass;
@@ -105,6 +106,10 @@ async fn app_call(
                 .await
                 .map_err(|e| e.to_string())?;
             to_value(found)
+        }
+        "agentUsage" => {
+            let home = app.path().home_dir().map_err(|e| e.to_string())?;
+            to_value(agent_usage::all(home).await)
         }
         "cliStatus" => to_value(launch::cli_status(&app)),
         "installCli" => to_value(launch::install_cli(&app)?),

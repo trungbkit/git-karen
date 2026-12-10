@@ -485,6 +485,8 @@ export interface Preferences {
   opencodeCommand: string
   /** Tell when a coding agent in the built-in terminal finishes or needs input (tab badges; a notification when Karen is in the background) */
   agentNotifications: boolean
+  /** Usage limits of the Claude Code, Codex and OpenCode subscriptions in the status bar (checked every few minutes) */
+  showAgentUsage: boolean
   diffTool: string
   mergeTool: string
   rememberTabs: boolean
@@ -587,6 +589,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   claudeCommand: 'claude',
   opencodeCommand: 'opencode',
   agentNotifications: true,
+  showAgentUsage: true,
   diffTool: '',
   mergeTool: '',
   rememberTabs: true,
@@ -940,6 +943,37 @@ export interface UpdateStatus {
   canInstall: boolean
 }
 
+/** One limit window of a subscription (src-tauri/src/agent_usage.rs) */
+export interface UsageWindow {
+  /** "5-hour", "Weekly", "Premium requests"… */
+  label: string
+  /** 0–100 */
+  usedPercent: number
+  /** Unix ms */
+  resetsAt: number | null
+}
+
+/** One subscription a coding agent uses: Claude, ChatGPT, GitHub Copilot, or API keys (no limits) */
+export interface UsageSource {
+  provider: string
+  plan: string | null
+  windows: UsageWindow[]
+  note: string | null
+  error: string | null
+}
+
+export type UsageAgentId = 'claude' | 'codex' | 'opencode'
+
+export interface AgentUsage {
+  id: UsageAgentId
+  name: string
+  /** False when the agent has no sign-in on this machine */
+  signedIn: boolean
+  sources: UsageSource[]
+  /** Unix ms */
+  checkedAt: number
+}
+
 export interface AppApi {
   getState(): Promise<AppState>
   setOpenTabs(tabs: string[], active: string | null): Promise<void>
@@ -988,6 +1022,8 @@ export interface AppApi {
   /** Install the downloaded update and restart into it (on Windows the installer quits the app) */
   installUpdate(): Promise<void>
   onUpdateStatus(cb: (status: UpdateStatus) => void): () => void
+  /** Usage limits of Claude Code, Codex and OpenCode, from each agent's own sign-in on this machine */
+  agentUsage(): Promise<AgentUsage[]>
   /** Called with the window's native fullscreen state now and whenever it changes. Returns an unsubscribe fn. */
   onFullscreenChange(cb: (fullscreen: boolean) => void): () => void
   /** Native window background (`#rrggbb`, the theme's --bg-app); new windows open with the last one */

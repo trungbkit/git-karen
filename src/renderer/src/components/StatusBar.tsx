@@ -6,7 +6,8 @@ import { pull, pushCurrent } from '../actions/refActions'
 import { shortcutFor } from '../keybindings'
 import { COMMANDS } from '@shared/commands'
 import { BusyProgress } from '../ui/Progress'
-import { downloadProgress, downloadUpdate, restartToUpdate, useUpdate } from '../state/updates'
+import { checkForUpdatesNow, downloadProgress, downloadUpdate, restartToUpdate, useUpdate } from '../state/updates'
+import { AgentUsageIndicator } from './AgentUsageIndicator'
 import '../styles/shell.css'
 
 const OP_LABEL: Record<string, string> = {
@@ -26,6 +27,8 @@ export function StatusBar({ repo }: { repo: RepoTab | null }) {
         <span className="muted">Karen</span>
         <span className="sb-spacer" />
         <UpdateIndicator />
+        <AgentUsageIndicator />
+        <AppVersion />
       </div>
     )
   }
@@ -101,7 +104,20 @@ export function StatusBar({ repo }: { repo: RepoTab | null }) {
       <span className="sb-item muted ellipsis sb-path" title={repo.path}>
         {repo.path}
       </span>
+      <AgentUsageIndicator />
+      <AppVersion />
     </div>
+  )
+}
+
+/** The running version; a click checks for updates. */
+function AppVersion() {
+  const version = useUpdate((u) => u.status?.currentVersion)
+  if (!version) return null
+  return (
+    <button className="sb-item sb-link muted sb-version" title={`Karen ${version}. Click to check for updates.`} onClick={() => void checkForUpdatesNow()}>
+      v{version}
+    </button>
   )
 }
 

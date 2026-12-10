@@ -37,6 +37,7 @@ import { syncWindowBackground, useSystemAppearance, useWindowActive } from './ui
 // installs the explained git error toasts (with fixes) into the store's `run`
 import './actions/errorActions'
 import { useProgressEvents } from './state/progress'
+import { useAgentUsagePolling } from './state/agentUsage'
 import { useUpdateEvents } from './state/updates'
 
 export function App() {
@@ -98,6 +99,7 @@ export function App() {
   useOpenRequests()
   useProgressEvents()
   useUpdateEvents()
+  useAgentUsagePolling()
   useAskPassEvents()
   const draggingFiles = useFileDragHint()
   const workspaceTab = useStore((s) => s.activeTab === WORKSPACE_TAB)

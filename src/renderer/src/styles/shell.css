@@ -204,6 +204,37 @@
 .sb-path { max-width: 320px; display: block; }
 .sb-op { display: flex; align-items: center; gap: 6px; color: var(--warning); }
 .sb-op .btn.small { padding: 0 8px; font-size: 11px; height: 18px; }
+/* status bar: app version, coding agent usage limits (AgentUsageIndicator) */
+.sb-version { font-variant-numeric: tabular-nums; }
+.sb-usage { gap: 8px; font-variant-numeric: tabular-nums; }
+.sb-usage-agent.usage-warn, .usage-pct.usage-warn { color: var(--warning); }
+.sb-usage-agent.usage-high, .usage-pct.usage-high, .sb-usage-agent.usage-error { color: var(--danger); }
+.usage-card {
+  position: fixed; z-index: 1000; width: 300px; max-height: min(520px, calc(100vh - 60px)); overflow: auto; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg-panel-2); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow-popover);
+  font-size: 12px; color: var(--text);
+}
+.usage-card-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.usage-card-checked { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--text-secondary); }
+.usage-card-head .spin { animation: usage-spin 0.9s linear infinite; }
+@keyframes usage-spin { to { transform: rotate(360deg); } }
+.usage-agent { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.usage-agent-name { font-weight: 600; }
+.usage-source { display: flex; flex-direction: column; gap: 6px; }
+.usage-source-head { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 11px; }
+.usage-plan { padding: 0 6px; border-radius: 8px; background: var(--bg-panel-3); color: var(--text-secondary); font-size: 10px; }
+.usage-window { display: flex; flex-direction: column; gap: 3px; }
+.usage-window-line { display: flex; justify-content: space-between; gap: 8px; }
+.usage-pct { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.usage-bar { height: 5px; border-radius: 3px; background: var(--bg-panel-3); overflow: hidden; }
+.usage-fill { height: 100%; border-radius: 3px; background: var(--success); transition: width 0.3s ease; }
+.usage-fill.usage-warn { background: var(--warning); }
+.usage-fill.usage-high { background: var(--danger); }
+.usage-reset { font-size: 11px; color: var(--text-disabled); }
+.usage-note { font-size: 11px; color: var(--text-secondary); }
+.usage-error { font-size: 11px; color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .usage-fill { transition: none; } .usage-card-head .spin { animation: none; } }
 
 /* welcome (shared page parts: home.css) */
 .welcome { flex: 1; }
