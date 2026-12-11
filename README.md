@@ -183,6 +183,7 @@ npm install
 npm run dev          # start the app (Vite hot reload for the UI, Rust rebuilt on change)
 npm test             # renderer tests (vitest) and backend tests (cargo test)
 npm run typecheck
+npm run lint         # ESLint (Rust: cargo fmt and cargo clippy, see CONTRIBUTING.md)
 npm run build        # release app bundle in src-tauri/target/release/bundle/
 npm run package:mac  # macOS .app and .dmg; pass arm64, x64 or universal
 ```

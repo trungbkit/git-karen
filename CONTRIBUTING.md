@@ -49,11 +49,22 @@ Run these before opening a pull request:
 
 ```sh
 npm run typecheck
+npm run lint         # ESLint
 npm run test:web     # vitest
 npm run test:rust    # cargo test
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
-`npm test` runs both test suites.
+`npm test` runs both test suites. Format Rust code with `cargo fmt` (the settings are in `src-tauri/rustfmt.toml`).
+TypeScript has no formatter: match the surrounding style (no semicolons, single quotes, long lines). A lint warning
+that is deliberate gets an `eslint-disable-next-line` comment that says why.
+
+To keep the commit that formatted the Rust code out of `git blame`:
+
+```sh
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
 
 ## Code conventions
 
