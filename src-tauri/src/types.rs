@@ -262,6 +262,10 @@ pub struct RepoFile {
     pub text: Option<String>,
     /// Only the start of the file is in `text`
     pub truncated: bool,
+    /// The bytes read are valid UTF-8 (false when `text` holds replacement characters)
+    pub utf8: bool,
+    /// Size and modification time of the file as read: `writeFile` refuses to save over a file whose tag changed
+    pub etag: String,
 }
 
 #[derive(Deserialize, Clone, Debug)]

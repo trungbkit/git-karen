@@ -216,6 +216,7 @@ impl GitService {
                     "imageBlob" => ret!(self.image_blob(r, a.get(1)?, &a.get::<String>(2)?)),
                     "listFiles" => ret!(self.list_files(r)),
                     "readFile" => ret!(self.read_file(r, &a.get::<String>(1)?)),
+                    "writeFile" => ret!(self.write_file(r, &a.get::<String>(1)?, &a.get::<String>(2)?, &a.get::<String>(3)?)),
                     "searchCommits" => ret!(self.search_commits(r, &a.get::<String>(1)?, a.get(2)?)),
                     "searchLog" => ret!(self.search_log(r, a.get(1)?)),
                     "repoSummary" => ret!(self.repo_summary(r)),

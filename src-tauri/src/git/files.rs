@@ -1,5 +1,5 @@
 // Browsing the working copy: the files git sees (tracked, plus untracked ones that are not ignored) and their
-// contents, for the file explorer.
+// contents, for the file explorer, and saving the files its editor changes.
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
@@ -38,6 +38,15 @@ pub fn looks_binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0)
 }
 
+/// What tells two states of a file apart: its size and modification time.
+fn etag_of(meta: &std::fs::Metadata) -> String {
+    let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    format!("{}-{mtime}", meta.len())
+}
+
+/// The error `writeFile` returns when the file changed on disk after it was read; the renderer looks for this prefix.
+pub const FILE_CHANGED: &str = "FILE_CHANGED";
+
 /// Split a NUL-separated `ls-files -z` listing.
 fn split_z(out: &str) -> impl Iterator<Item = &str> {
     out.split('\0').filter(|p| !p.is_empty())
@@ -66,16 +75,47 @@ impl GitService {
             return Err(format!("{path} is a folder"));
         }
         let size = meta.len();
+        let etag = etag_of(&meta);
         let mut bytes = Vec::with_capacity(size.min(MAX_TEXT_BYTES) as usize);
         let file = tokio::fs::File::open(&full).await.map_err(|e| format!("{path}: {e}"))?;
         file.take(MAX_TEXT_BYTES).read_to_end(&mut bytes).await.map_err(|e| format!("{path}: {e}"))?;
         if looks_binary(&bytes) {
-            return Ok(RepoFile { size, binary: true, text: None, truncated: false });
+            return Ok(RepoFile { size, binary: true, text: None, truncated: false, utf8: false, etag });
         }
         let truncated = size > bytes.len() as u64;
+        let utf8 = std::str::from_utf8(&bytes).is_ok();
         // a cut can split a multi-byte character; lossy decoding turns its start into one replacement char
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        Ok(RepoFile { size, binary: false, text: Some(text), truncated })
+        Ok(RepoFile { size, binary: false, text: Some(text), truncated, utf8, etag })
+    }
+
+    /// Saves `text` over an existing working-copy file, unless it changed on disk since it was read as `etag` (then
+    /// the error starts with `FILE_CHANGED`). The file is replaced in one step (a temporary file renamed over it) and
+    /// keeps its permissions. Returns the new etag.
+    pub async fn write_file(&self, repo: &str, path: &str, text: &str, etag: &str) -> Res<String> {
+        let full = worktree_file(repo, path).await?;
+        let _g = self.lock(repo).await;
+        let meta = tokio::fs::metadata(&full).await.map_err(|e| format!("{path}: {e}"))?;
+        if meta.is_dir() {
+            return Err(format!("{path} is a folder"));
+        }
+        if etag_of(&meta) != etag {
+            return Err(format!("{FILE_CHANGED}: {path} changed on disk since it was opened"));
+        }
+        let name = full.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let tmp = full.with_file_name(format!(".{name}.karen-{}.tmp", std::process::id()));
+        let written = async {
+            tokio::fs::write(&tmp, text.as_bytes()).await?;
+            tokio::fs::set_permissions(&tmp, meta.permissions()).await?;
+            tokio::fs::rename(&tmp, &full).await
+        }
+        .await;
+        if let Err(e) = written {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(format!("{path}: {e}"));
+        }
+        let meta = tokio::fs::metadata(&full).await.map_err(|e| format!("{path}: {e}"))?;
+        Ok(etag_of(&meta))
     }
 }
 
@@ -103,6 +143,64 @@ mod tests {
         for bad in ["", "../a.txt", "/etc/hosts", "x/../../a.txt", "a\n.txt"] {
             assert!(worktree_file(&repo, bad).await.is_err(), "{bad:?} should be refused");
         }
+    }
+
+    #[tokio::test]
+    async fn reads_utf8_flag_and_etag() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().to_string_lossy().into_owned();
+        std::fs::write(dir.path().join("ok.txt"), "tiếng Việt\n").unwrap();
+        std::fs::write(dir.path().join("latin1.txt"), b"caf\xe9\n").unwrap();
+        let svc = GitService::new(std::sync::Arc::new(super::super::service::NoHooks));
+        let ok = svc.read_file(&repo, "ok.txt").await.unwrap();
+        assert!(ok.utf8 && !ok.etag.is_empty());
+        assert!(!svc.read_file(&repo, "latin1.txt").await.unwrap().utf8);
+    }
+
+    #[tokio::test]
+    async fn writes_a_file_and_refuses_a_stale_etag() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().to_string_lossy().into_owned();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, "one\r\n").unwrap();
+        let svc = GitService::new(std::sync::Arc::new(super::super::service::NoHooks));
+        let read = svc.read_file(&repo, "a.txt").await.unwrap();
+        let etag = svc.write_file(&repo, "a.txt", "two\r\n", &read.etag).await.unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"two\r\n");
+        assert_ne!(etag, read.etag);
+        // saving again from the first read is refused: the file changed since then
+        let err = svc.write_file(&repo, "a.txt", "three", &read.etag).await.unwrap_err();
+        assert!(err.starts_with(FILE_CHANGED), "{err}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"two\r\n");
+        // with the new tag it saves, and leaves no temporary file behind
+        svc.write_file(&repo, "a.txt", "three", &etag).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "three");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn write_refuses_new_files_and_paths_outside() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().to_string_lossy().into_owned();
+        let svc = GitService::new(std::sync::Arc::new(super::super::service::NoHooks));
+        assert!(svc.write_file(&repo, "new.txt", "x", "0-0").await.is_err());
+        assert!(svc.write_file(&repo, "../x.txt", "x", "0-0").await.is_err());
+        assert!(!dir.path().join("new.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn write_keeps_the_executable_bit() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().to_string_lossy().into_owned();
+        let file = dir.path().join("run.sh");
+        std::fs::write(&file, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let svc = GitService::new(std::sync::Arc::new(super::super::service::NoHooks));
+        let read = svc.read_file(&repo, "run.sh").await.unwrap();
+        svc.write_file(&repo, "run.sh", "#!/bin/sh\necho hi\n", &read.etag).await.unwrap();
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o755);
     }
 
     #[cfg(unix)]

@@ -20,6 +20,7 @@ import type { AgentId } from '../agents/agents'
 import { clearProgress } from './progress'
 import { coalesce } from './coalesce'
 import { logLimit, nextPageLimit, reachedEnd, revealLimits } from './logPaging'
+import { leaveCheck } from './unsavedEdits'
 
 export type Selection =
   | { kind: 'wip' }
@@ -350,6 +351,11 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   closeTab(path) {
+    const wait = leaveCheck(path)
+    if (wait) {
+      void wait.then((ok) => ok && get().closeTab(path))
+      return
+    }
     closeRepoSessions(path)
     const { tabs, activeTab, repos } = get()
     const idx = tabs.indexOf(path)
@@ -363,6 +369,11 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   setActiveTab(path) {
+    const wait = path === get().activeTab ? null : leaveCheck(get().activeTab)
+    if (wait) {
+      void wait.then((ok) => ok && get().setActiveTab(path))
+      return
+    }
     set({ activeTab: path })
     void window.app.setOpenTabs(get().tabs.filter((t) => !isSpecialTab(t)), isSpecialTab(path) ? null : path)
   },
@@ -419,6 +430,11 @@ export const useStore = create<StoreState>((set, get) => ({
 
   setCenter(view, path) {
     const repo = path ?? get().activeTab
+    const wait = leaveCheck(repo, view)
+    if (wait) {
+      void wait.then((ok) => ok && get().updateRepo(repo, { center: view }))
+      return
+    }
     get().updateRepo(repo, { center: view })
   },
 

@@ -220,6 +220,10 @@ export interface RepoFile {
   text?: string
   /** `text` holds only the start of the file */
   truncated: boolean
+  /** The bytes read are valid UTF-8 (false when `text` holds replacement characters) */
+  utf8: boolean
+  /** Size and modification time as read: writeFile refuses to save over a file whose tag changed */
+  etag: string
 }
 
 export type DiffTarget =
@@ -743,6 +747,8 @@ export interface GitApi {
   listFiles(repo: string): Promise<string[]>
   /** A working-copy file for viewing (refuses paths that lead outside the repository) */
   readFile(repo: string, path: string): Promise<RepoFile>
+  /** Save text over an existing working-copy file read as `etag`; fails with FILE_CHANGED when it changed since. Returns the new etag. */
+  writeFile(repo: string, path: string, text: string, etag: string): Promise<string>
   searchCommits(repo: string, query: string, limit?: number): Promise<Commit[]>
   /** Shas of graph commits (newest first) matching the path / content filters */
   searchLog(repo: string, opts: SearchLogOptions): Promise<string[]>

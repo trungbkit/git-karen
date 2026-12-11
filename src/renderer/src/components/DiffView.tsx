@@ -26,6 +26,7 @@ import { scrollBehavior } from '../ui/appearance'
 import '../styles/detail.css'
 import '../styles/staging.css'
 import '../styles/review.css'
+import { LazyCodeEditor } from '../ui/LazyCodeEditor'
 
 export type DiffLayout = 'unified' | 'split'
 /** Hunk = changes with a few lines of context, Inline = the whole file with changes, Split = side by side */
@@ -955,19 +956,15 @@ export function DiffView({ repo, target, cwd }: { repo: RepoTab; target: DiffTar
             Change or delete <b>+</b> lines to stage less or something else. To keep a <b>−</b> line, replace its “-” with a space. Lines starting with # are
             ignored.
           </span>
-          <textarea
+          <LazyCodeEditor
             className="hunk-editor"
-            autoFocus
-            spellCheck={false}
-            rows={Math.min(28, Math.max(8, editing.text.split('\n').length + 1))}
+            style={{ height: Math.min(28, Math.max(8, editing.text.split('\n').length + 1)) * 20 + 28 }}
+            path="hunk.diff"
             value={editing.text}
-            onChange={(e) => setEditing({ ...editing, text: e.target.value, error: null })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault()
-                void saveEdit()
-              }
-            }}
+            autoFocus
+            ariaLabel={`Edit hunk ${editing.hunk + 1}`}
+            keys={[{ key: 'Mod-Enter', run: () => void saveEdit() }]}
+            onChange={(text) => setEditing((e) => e && { ...e, text, error: null })}
           />
           {editing.error && <span className="field-error">{editing.error}</span>}
         </Modal>

@@ -1466,7 +1466,8 @@ async fn lists_and_reads_working_copy_files() {
     assert_eq!(files, vec![".gitignore", "logo.bin", "notes/new.md", "src/main.rs"]);
 
     let text = svc.read_file(&repo, "src/main.rs").await.unwrap();
-    assert_eq!(text, RepoFile { size: 13, binary: false, text: Some("fn main() {}\n".into()), truncated: false });
+    assert_eq!(text, RepoFile { size: 13, binary: false, text: Some("fn main() {}\n".into()), truncated: false, utf8: true, etag: text.etag.clone() });
+    assert!(text.etag.starts_with("13-"));
     let binary = svc.read_file(&repo, "logo.bin").await.unwrap();
     assert!(binary.binary && binary.text.is_none() && binary.size == 7);
     assert!(svc.read_file(&repo, "src").await.is_err());

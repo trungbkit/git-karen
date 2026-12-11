@@ -1,6 +1,6 @@
 import { useStore } from '../state/store'
 import { Modal } from '../ui/Modal'
-import { CONFLICT_KEYBINDINGS, DIFF_KEYBINDINGS, KEYBINDINGS, formatKeys, type KeyBinding } from '../keybindings'
+import { CONFLICT_KEYBINDINGS, EXPLORER_KEYBINDINGS, DIFF_KEYBINDINGS, KEYBINDINGS, formatKeys, type KeyBinding } from '../keybindings'
 import '../styles/detail.css'
 import '../styles/staging.css'
 
@@ -38,6 +38,12 @@ export function KeybindingsModal() {
             </th>
           </tr>
           <Rows bindings={CONFLICT_KEYBINDINGS} />
+          <tr>
+            <th colSpan={2} className="kb-section">
+              In the file explorer
+            </th>
+          </tr>
+          <Rows bindings={EXPLORER_KEYBINDINGS} />
         </tbody>
       </table>
     </Modal>

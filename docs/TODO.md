@@ -2,7 +2,6 @@
 
 ## Not built yet
 - Sparse checkout and shallow clone options.
-- Built-in file editor.
 - Bitbucket and Azure DevOps APIs (today they only get remote detection and web links).
 - Virtualised left panel for repositories with thousands of branches.
 
@@ -18,6 +17,9 @@ Each feature below has unit or integration tests, but nobody has clicked through
 - Coding agents: Start Claude Code / OpenCode from the terminal panel (✦), the toolbar's terminal menu and the palette; a custom command in Preferences > Tools; "Start an agent in a new worktree" (branch suggested, terminal in this tab, WIP row in the graph; and with "Open in a new tab"). The working/waiting badges with real agents: no "working" while an agent sits at its prompt (OpenCode's cursor), "waiting" a few seconds after a turn ends and on a permission prompt, nothing while typing; typing `claude` by hand makes the tab an agent tab. The toast while Karen has focus on another tab, and the system notification and dock bounce while it is in the background (packaged and dev builds, macOS permission prompt).
 - Graph context menus: Reset the current branch to a branch, remote branch or tag (soft, mixed, hard); Copy commit sha on branches and tags; Merge, Rebase, Create worktree and Solo on a tag; Create tag on a remote branch; on a commit, Compare with the default and current branch, Merge into the current branch, and Move branch here (and its undo).
 - File explorer: a large repository (50,000+ files) in the tree and the filter; a file of more than 3,000 lines (only the lines in view render) and one over 2 MB (cut, with the banner); the open file and its gutter markers reloading while a coding agent edits it; Add to prompt with Claude Code and OpenCode running, in the repo and in an agent worktree; Markdown links to other files; a symlink pointing outside the repository (refused).
+- File editor: edit and save a file with LF and with CRLF line endings, and one with a BOM (compare the bytes after saving); undo a save from the toast; let Claude Code change the file while there are no unsaved edits (the editor follows) and while there are (banner: Reload, Overwrite); switching files, closing the explorer, switching and closing the tab with unsaved edits (asks first); `E`, `⌘S`, `⌘F`, `⌘Z`, `⌥↑`/`⌥↓` in the editor; Vikey Telex and the macOS Telex input; a 20,000-line file; every look (dark, light, Nord, Solarized, HUD, Christmas); VoiceOver on the line being edited. Closing the window with unsaved edits loses them without asking.
+- Conflict view output in the code editor: picked, AI and unresolved conflicts drawn on the output; the current conflict scrolled into view; editing by hand (bands go away); `⌘S` while typing; locked while the AI works on the file.
+- Hunk editor in the code editor: diff colours, `⌘Enter` stages, Escape closes.
 - Keyboard-only hunk staging, and the stage → commit → push flow without a mouse.
 - Compare view (two commits; branch against the default branch).
 - Image diff in all three modes.

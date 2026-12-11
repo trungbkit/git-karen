@@ -4,7 +4,8 @@
 /* diff: hunk the keyboard acts on */
 .diff-hunk.focused { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 .diff-hunk.focused .hunk-head { color: var(--text); }
-.hunk-editor { width: 100%; min-height: 160px; resize: vertical; font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; tab-size: 4; }
+.hunk-editor { width: 100%; min-height: 188px; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-input); }
+.hunk-editor:focus-within { border-color: var(--accent); }
 
 /* composer */
 .composer-summary .counter.near { color: color-mix(in srgb, var(--warning) 60%, var(--text-disabled)); }

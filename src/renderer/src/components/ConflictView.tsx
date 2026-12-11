@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ConflictFile, RepoOperation } from '@shared/types'
 import { useStore, type RepoTab } from '../state/store'
 import { Icon } from '../ui/Icon'
@@ -7,6 +7,7 @@ import { chunkRows, merge3, mergeOutputRanges, renderMerge, splitLines, type Chu
 import { useTokens } from '../highlight/useHighlight'
 import { TokenLine } from '../highlight/Highlighted'
 import { scrollBehavior } from '../ui/appearance'
+import { LazyCodeEditor, type CodeBand, type CodeEditorHandle } from '../ui/LazyCodeEditor'
 import { discardFile, resolveAllWithAi, resultFor, saveAiResolutions, savableCount, useAiResolve } from '../state/aiResolve'
 import { conflictCommandFor, formatKeys } from '../keybindings'
 import { AiQuickSetup } from './AiQuickSetup'
@@ -22,8 +23,6 @@ const LETTER: Record<Side, 'A' | 'B'> = { ours: 'A', theirs: 'B' }
 
 /** Matches the 20px line height of the panes and the output (detail.css). */
 const LINE_H = 20
-/** Top padding of the output textarea. */
-const OUT_PAD = 4
 /** Height the A/B panes and the output each keep, and width A and B each keep, when the splits are dragged. */
 const SPLIT_MIN_H = 96
 const SPLIT_MIN_W = 160
@@ -208,9 +207,7 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
   const paneRefs = { ours: useRef<HTMLDivElement>(null), theirs: useRef<HTMLDivElement>(null) }
   /** The pane the user scrolls; only it drives the other, so a smooth scroll is not cut short by the echo. */
   const scrollLeader = useRef<Side>('ours')
-  const outputRef = useRef<HTMLTextAreaElement>(null)
-  const gutterRef = useRef<HTMLDivElement>(null)
-  const bandsRef = useRef<HTMLDivElement>(null)
+  const outputRef = useRef<CodeEditorHandle>(null)
   const [rowShare, setRowShare] = useStoredSize(ROWS_KEY, isRatio)
   const [colShare, setColShare] = useStoredSize(COLS_KEY, isRatio)
   const [notesHidden, setNotesHidden] = useStoredSize(NOTES_KEY, (v) => v === 0)
@@ -284,6 +281,23 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
   const ranges = useMemo(() => mergeOutputRanges(chunks, choices, overrides), [chunks, choices, overrides])
   const states = Array.from({ length: conflictCount }, (_, i) => stateOf(choices[i], !!overrides[i]))
   const resolvedCount = states.filter((s) => s !== 'open').length
+  const stateKey = states.join()
+  /** The conflicts drawn on the output: picked and AI lines as bands, unresolved ones as a numbered marker line. */
+  const outputBands = useMemo(
+    (): CodeBand[] =>
+      edited
+        ? []
+        : ranges.map((r) => {
+            const s = states[r.index]
+            const cur = r.index === current ? ' current' : ''
+            return s === 'open'
+              ? { from: r.start, to: r.start, className: cur.trim(), label: String(r.index + 1), title: `Conflict ${r.index + 1}: no side picked` }
+              : { from: r.start, to: r.end, className: `mline ${s === 'ai' ? 'ai' : 'taken'}${cur}` }
+          }),
+    // states is rebuilt on every render; stateKey says when it changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [edited, ranges, stateKey, current]
+  )
   const nextOpen = (from: number) => {
     for (let k = 1; k <= conflictCount; k++) {
       const i = (from + k) % conflictCount
@@ -355,22 +369,10 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
     })
   }
 
-  /** Keep the line numbers and conflict bands of the output under its text. */
-  const syncOutputLayers = () => {
-    const t = outputRef.current
-    if (!t) return
-    const y = `translateY(${-t.scrollTop}px)`
-    if (gutterRef.current) gutterRef.current.style.transform = y
-    if (bandsRef.current) bandsRef.current.style.transform = y
-  }
-  useLayoutEffect(syncOutputLayers, [output])
-
   const scrollOutputTo = (n: number) => {
-    const t = outputRef.current
     const r = ranges[n]
-    if (!t || !r || edited) return
-    const mid = OUT_PAD + ((r.start + r.end) / 2) * LINE_H
-    t.scrollTo({ top: Math.max(0, mid - t.clientHeight / 2), behavior: scrollBehavior() })
+    if (!r || edited) return
+    outputRef.current?.scrollToLine(Math.floor((r.start + r.end) / 2) + 1)
   }
 
   /** Make conflict `n` the current one without moving the panes (the user is looking at it already). */
@@ -736,8 +738,6 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
     else refs.current.delete(k)
   }
 
-  const outputLines = output.split('\n').length - (output.endsWith('\n') ? 1 : 0)
-  const gutter = Array.from({ length: Math.max(1, outputLines) }, (_, i) => i + 1).join('\n')
 
   const pane = (side: Side) => (
     <div className="merge-pane">
@@ -823,42 +823,19 @@ export function ConflictView({ repo, path, compose }: { repo: RepoTab; path: str
             )}
           </div>
           <div className="merge-out-body">
-            <div className="merge-gutter" aria-hidden>
-              <div ref={gutterRef}>
-                <pre>{gutter}</pre>
-                {!edited &&
-                  ranges
-                    .filter((r) => states[r.index] === 'open')
-                    .map((r) => (
-                      <span key={r.index} className="mgut-mark" style={{ top: OUT_PAD + r.start * LINE_H - 8 }} title={`Conflict ${r.index + 1}: no side picked`}>
-                        {r.index + 1}
-                      </span>
-                    ))}
-              </div>
-            </div>
-            <div className="merge-editor">
-              <div className="merge-bands" ref={bandsRef} aria-hidden>
-                {!edited &&
-                  ranges.map((r) => {
-                    const s = states[r.index]
-                    const cls = `mband ${s === 'open' ? 'open' : s === 'ai' ? 'ai' : 'taken'} ${r.index === current ? 'current' : ''}`
-                    return <div key={r.index} className={cls} style={{ top: OUT_PAD + r.start * LINE_H, height: (r.end - r.start) * LINE_H }} />
-                  })}
-              </div>
-              <textarea
-                ref={outputRef}
-                spellCheck={false}
-                wrap="off"
-                aria-label="Merged output"
-                readOnly={locked}
-                value={output}
-                onScroll={syncOutputLayers}
-                onChange={(e) => {
-                  setOutput(e.target.value)
-                  setEdited(true)
-                }}
-              />
-            </div>
+            <LazyCodeEditor
+              className="merge-code"
+              handleRef={outputRef}
+              path={path}
+              value={output}
+              readOnly={locked}
+              bands={outputBands}
+              ariaLabel="Merged output"
+              onChange={(text) => {
+                setOutput(text)
+                setEdited(true)
+              }}
+            />
           </div>
         </div>
       </div>

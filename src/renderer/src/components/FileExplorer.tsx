@@ -1,6 +1,7 @@
 // The file explorer: the working copy's files as a tree (what git sees: tracked files and untracked ones that are not
-// ignored) and the selected file, read-only: highlighted text with the lines changed since the index marked, Markdown
-// previews and images. It follows edits made outside Karen (a coding agent in the terminal) as they land on disk.
+// ignored) and the selected file: highlighted text with the lines changed since the index marked, Markdown previews and
+// images, and an editor (CodeMirror, loaded on demand) for text files. It follows edits made outside Karen (a coding
+// agent in the terminal) as they land on disk; while you edit, it tells you instead of replacing your changes.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { FileDiff, ImageBlob, RepoFile } from '@shared/types'
 import { COMMANDS } from '@shared/commands'
@@ -10,18 +11,35 @@ import { Icon } from '../ui/Icon'
 import { showContextMenu, type MenuItem } from '../ui/ContextMenu'
 import { Markdown } from '../ui/Markdown'
 import { DelayedDiffSkeleton } from '../ui/Skeleton'
+import { confirm } from '../ui/dialogs'
+import { LazyCodeEditor, type CodeEditorHandle } from '../ui/LazyCodeEditor'
+import { setUnsavedGuard } from '../state/unsavedEdits'
+import { forDisk, forEditing, textFormat } from '../util/textFormat'
 import { useTokens } from '../highlight/useHighlight'
 import { TokenLine } from '../highlight/Highlighted'
 import { fuzzyFilter } from '../util/fuzzy'
 import { joinPath } from '../util/format'
 import { resolveRepoPath } from '../util/markdown'
 import { rowHeight } from '../ui/appearance'
-import { shortcutFor } from '../keybindings'
+import { explorerCommandFor, formatKeys, shortcutFor } from '../keybindings'
 import { ancestorDirs, buildFileTree, changeIndex, flattenTree, lineMarks, type ChangeKind, type FileTreeNode, type LineMark } from '../util/fileTree'
 import { formatBytes, imageMime, isSvgPath } from './ImageDiff'
-import { consumeFilterFocus, mentionInAgent, mentionText, rememberExplorerFile } from '../actions/explorerActions'
+import { consumeFilterFocus, isFileChanged, mentionInAgent, mentionText, rememberExplorerFile, saveFile } from '../actions/explorerActions'
 import '../styles/detail.css'
 import '../styles/explorer.css'
+
+/** Why the file cannot be edited here, or null when it can. */
+function notEditable(f: RepoFile): string | null {
+  if (f.binary) return 'Binary files are not edited here'
+  if (f.truncated) return 'The file is too large to edit here (over 2 MB)'
+  if (!f.utf8) return 'The file is not UTF-8 text'
+  return null
+}
+
+/** What the explorer's header asks of the editor. */
+interface EditorApi {
+  save(): Promise<void>
+}
 
 const MARKDOWN = /\.(md|markdown|mdx)$/i
 const isMarkdown = (path: string) => MARKDOWN.test(path)
@@ -546,7 +564,27 @@ function ImageView({ path, image, error }: { path: string; image: ImageBlob | nu
   )
 }
 
-function FileViewer({ repo, path, change, mode, wrap }: { repo: RepoTab; path: string; change: ChangeKind | undefined; mode: 'preview' | 'source'; wrap: boolean }) {
+function FileViewer({
+  repo,
+  path,
+  change,
+  mode,
+  wrap,
+  editing,
+  onEditable,
+  onDirty,
+  apiRef
+}: {
+  repo: RepoTab
+  path: string
+  change: ChangeKind | undefined
+  mode: 'preview' | 'source'
+  wrap: boolean
+  editing: boolean
+  onEditable(reason: string | null): void
+  onDirty(dirty: boolean): void
+  apiRef: { current: EditorApi | null }
+}) {
   const image = !!imageMime(path)
   const svg = isSvgPath(path)
   const showImage = image && (!svg || mode === 'preview')
@@ -557,6 +595,8 @@ function FileViewer({ repo, path, change, mode, wrap }: { repo: RepoTab; path: s
   const tracked = change === 'modified' || change === 'renamed' || change === 'conflicted'
   const diff = useLive<FileDiff | null>(path, token, () => window.git.diff(repo.path, { kind: 'working', path, staged: false }), tracked && !showImage)
   const marks = useMemo(() => lineMarks(tracked ? diff.value : null), [diff.value, tracked])
+  const blocked = showImage ? 'Images are not edited here' : file.value ? notEditable(file.value) : file.error ? file.error : 'Loading'
+  useEffect(() => onEditable(blocked), [blocked, onEditable])
 
   if (showImage) return <ImageView path={path} image={blob.value} error={blob.error} />
   if (file.error)
@@ -586,6 +626,7 @@ function FileViewer({ repo, path, change, mode, wrap }: { repo: RepoTab; path: s
       </div>
     )
   const text = f.text ?? ''
+  if (editing && !blocked) return <FileEditPane repo={repo} path={path} file={f} marks={marks} wrap={wrap} onDirty={onDirty} apiRef={apiRef} />
   return (
     <>
       {f.truncated && (
@@ -614,6 +655,146 @@ function FileViewer({ repo, path, change, mode, wrap }: { repo: RepoTab; path: s
       ) : (
         <CodeView key={path} repo={repo} path={path} text={text} marks={marks} wrap={wrap} change={change} />
       )}
+    </>
+  )
+}
+
+/**
+ * The editor of a text file. It starts from the file as read and saves over it only if it did not change on disk
+ * meanwhile. Changes on disk (a coding agent, an undo) replace the text while nothing is unsaved; otherwise a banner
+ * offers to reload the file or to keep the edits and overwrite it.
+ */
+function FileEditPane({
+  repo,
+  path,
+  file,
+  marks,
+  wrap,
+  onDirty,
+  apiRef
+}: {
+  repo: RepoTab
+  path: string
+  file: RepoFile
+  marks: Map<number, LineMark>
+  wrap: boolean
+  onDirty(dirty: boolean): void
+  apiRef: { current: EditorApi | null }
+}) {
+  const editor = useRef<CodeEditorHandle>(null)
+  const name = baseName(path)
+  const [initial] = useState(() => forEditing(file.text ?? ''))
+  /** The file on disk the edits apply to: what a save checks is still there */
+  const [base, setBase] = useState(() => ({ text: file.text ?? '', etag: file.etag }))
+  const format = useMemo(() => textFormat(base.text), [base.text])
+  /** Every version of the file seen so far: a read that started before a save and lands after it is not news */
+  const seen = useRef(new Set([file.etag]))
+  const [dirty, setDirty] = useState(false)
+  const [changedOnDisk, setChangedOnDisk] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const adopt = (next: { text: string; etag: string }) => {
+    seen.current.add(next.etag)
+    setBase(next)
+  }
+
+  // the file changed on disk
+  useEffect(() => {
+    if (seen.current.has(file.etag)) return
+    seen.current.add(file.etag)
+    if (dirty || notEditable(file) || file.text == null) return setChangedOnDisk(true)
+    adopt({ text: file.text, etag: file.etag })
+    editor.current?.load(forEditing(file.text))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file])
+
+  const save = async (etag = base.etag) => {
+    const handle = editor.current
+    if (!handle || busy) return
+    const text = handle.text()
+    const disk = forDisk(text, format)
+    setBusy(true)
+    try {
+      const next = await saveFile(repo.path, path, disk, etag)
+      adopt({ text: disk, etag: next })
+      handle.setBaseline(text)
+      setChangedOnDisk(false)
+    } catch (e) {
+      if (isFileChanged(e)) setChangedOnDisk(true)
+      else useStore.getState().toast({ kind: 'error', title: `Could not save ${name}`, message: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const fresh = async () => {
+    const f = await window.git.readFile(repo.path, path)
+    seen.current.add(f.etag)
+    const why = notEditable(f)
+    if (why || f.text == null) throw new Error(why ?? 'The file is empty')
+    return f
+  }
+  const reload = () =>
+    void fresh().then(
+      (f) => {
+        adopt({ text: f.text!, etag: f.etag })
+        editor.current?.load(forEditing(f.text!))
+        setChangedOnDisk(false)
+      },
+      (e: Error) => useStore.getState().toast({ kind: 'error', title: `Could not reload ${name}`, message: e.message })
+    )
+  const overwrite = () =>
+    void fresh().then(
+      (f) => save(f.etag),
+      // gone or no longer text: saving writes it back as it is in the editor, which the file's last etag allows
+      (e: Error) => useStore.getState().toast({ kind: 'error', title: `Could not overwrite ${name}`, message: e.message })
+    )
+
+  useEffect(() => {
+    apiRef.current = { save: () => save() }
+    return () => {
+      apiRef.current = null
+    }
+  })
+
+  // views that would close the editor ask before dropping unsaved edits
+  useEffect(() => {
+    if (!dirty) return
+    setUnsavedGuard({
+      repo: repo.path,
+      keeps: (v) => v.kind === 'files' && v.path === path,
+      confirmLeave: () => confirm(`Discard your changes to ${name}?`, 'They are not saved.', { confirmLabel: 'Discard', danger: true })
+    })
+    return () => setUnsavedGuard(null)
+  }, [dirty, repo.path, path, name])
+
+  return (
+    <>
+      {changedOnDisk && (
+        <div className="fx-banner">
+          <Icon name="warning" size={12} /> {name} changed on disk since you started editing{dirty ? '; your edits are not saved' : ''}.
+          <span className="grow" />
+          <button className="btn small" onClick={reload} title="Drop your edits and show the file as it is on disk">
+            Reload
+          </button>
+          <button className="btn small" onClick={overwrite} title="Save your version over the one on disk">
+            Overwrite
+          </button>
+        </div>
+      )}
+      <LazyCodeEditor
+        className="fx-editor"
+        handleRef={editor}
+        path={path}
+        value={initial}
+        marks={marks}
+        wrap={wrap}
+        autoFocus
+        ariaLabel={`Editing ${path}`}
+        onDirty={(d) => {
+          setDirty(d)
+          onDirty(d)
+        }}
+      />
     </>
   )
 }
@@ -661,10 +842,50 @@ export function FileExplorer({ repo, path }: { repo: RepoTab; path?: string }) {
   const [treeWidth, setTreeWidth] = useState(readTreeWidth)
   const [mode, setMode] = useState<'preview' | 'source'>('preview')
   const [wrap, setWrap] = useState(() => readPref('kc.explorerWrap', false))
+  const [editing, setEditing] = useState(false)
+  const [editBlocked, setEditBlocked] = useState<string | null>('Loading')
+  const [dirty, setDirty] = useState(false)
+  const editorApi = useRef<EditorApi | null>(null)
+  const leaveEditing = async () => {
+    if (dirty && !(await confirm('Discard your changes?', 'The edits to this file are not saved.', { confirmLabel: 'Discard', danger: true }))) return
+    setDirty(false)
+    setEditing(false)
+  }
+  const startEditing = () => {
+    if (!editing && !editBlocked) setEditing(true)
+  }
   const agentRunning = useTerminals((s) => s.sessions.some((m) => m.repo === repo.path && m.agent && !m.exited))
+  // unsaved edits make the store ask before the file changes (state/unsavedEdits.ts)
   const open = (p: string) => setCenter({ kind: 'files', path: p })
 
   useEffect(() => rememberExplorerFile(repo.path, path), [repo.path, path])
+  // another file (opened from elsewhere) starts in the viewer
+  useEffect(() => {
+    setEditing(false)
+    setDirty(false)
+  }, [path])
+
+  // E edits the open file, mod+S saves it (also while typing in the editor)
+  const keyAction = useRef<(command: string) => boolean>(() => false)
+  keyAction.current = (command) => {
+    if (command === 'explorer:edit' && path && !editing && !editBlocked) {
+      setEditing(true)
+      return true
+    }
+    if (command === 'explorer:save' && editing) {
+      void editorApi.current?.save()
+      return true
+    }
+    return false
+  }
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const command = explorerCommandFor(e)
+      if (command && keyAction.current(command)) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // nothing picked yet: start on the README when there is one
   useEffect(() => {
@@ -726,6 +947,22 @@ export function FileExplorer({ repo, path }: { repo: RepoTab; path?: string }) {
               Source
             </button>
           </div>
+        )}
+        {path && exists && editing && (
+          <button className="btn small primary" disabled={!dirty} title={`Save the file (${formatKeys('mod+s')})`} onClick={() => void editorApi.current?.save()}>
+            Save
+          </button>
+        )}
+        {path && exists && (
+          <button
+            className={`btn small ${editing ? 'on' : ''}`}
+            disabled={!editing && !!editBlocked}
+            title={editing ? 'Back to viewing the file' : (editBlocked ?? 'Edit this file (E)')}
+            aria-pressed={editing}
+            onClick={() => (editing ? void leaveEditing() : startEditing())}
+          >
+            <Icon name="edit" size={12} /> {editing ? 'Done' : 'Edit'}
+          </button>
         )}
         {path && !imageMime(path) && (
           <button
@@ -798,7 +1035,18 @@ export function FileExplorer({ repo, path }: { repo: RepoTab; path?: string }) {
               <span>{path} is not a file of the working copy: it was deleted, or .gitignore excludes it.</span>
             </div>
           ) : (
-            <FileViewer key={path} repo={repo} path={path} change={change} mode={mode} wrap={wrap} />
+            <FileViewer
+              key={path}
+              repo={repo}
+              path={path}
+              change={change}
+              mode={mode}
+              wrap={wrap}
+              editing={editing}
+              onEditable={setEditBlocked}
+              onDirty={setDirty}
+              apiRef={editorApi}
+            />
           )}
         </div>
       </div>

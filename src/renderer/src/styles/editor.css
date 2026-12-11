@@ -1,0 +1,10 @@
+/* The code editor (components/CodeEditor.tsx, CodeMirror) */
+.code-editor { min-width: 0; min-height: 0; overflow: hidden; }
+.code-editor .cm-editor { height: 100%; }
+.code-editor .cm-band-marker { position: relative; height: 0; border-top: 2px dashed var(--warning); margin-top: -1px; }
+.code-editor .cm-band-marker.current { border-top-color: var(--accent); }
+.code-editor .cm-band-marker > span {
+  position: absolute; left: 2px; top: -9px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; background: var(--warning); color: var(--on-solid); font-family: var(--font-ui); font-size: 10px; line-height: 16px; text-align: center;
+}
+.code-editor .cm-band-marker.current > span { background: var(--accent); color: var(--on-accent); }

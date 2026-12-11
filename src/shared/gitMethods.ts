@@ -6,7 +6,7 @@ import type { GitApi } from './types'
 export const GIT_METHODS: Record<keyof GitApi, true> = {
   open: true, init: true, clone: true, log: true, refs: true, stashes: true, remotes: true, submodules: true,
   worktrees: true, status: true, commitDetail: true, compareCommits: true, diff: true, fileContent: true, blame: true, fileHistory: true,
-  imageBlob: true, listFiles: true, readFile: true,
+  imageBlob: true, listFiles: true, readFile: true, writeFile: true,
   searchCommits: true, searchLog: true, repoSummary: true, commitStats: true, conflict: true, stage: true, unstage: true, stageAll: true,
   unstageAll: true, discard: true, applyPatch: true, resolveConflict: true, takeSide: true, ignore: true,
   commit: true, headMessage: true, commitTemplate: true, recentAuthors: true, testSigning: true, signatureStatus: true,

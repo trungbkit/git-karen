@@ -80,6 +80,12 @@ export const CONFLICT_KEYBINDINGS: KeyBinding[] = [
   { keys: 'mod+s', command: 'conflict:save', description: 'Save the output and mark the file resolved' }
 ]
 
+/** Shortcuts of the file explorer (handled there, through explorerCommandFor). */
+export const EXPLORER_KEYBINDINGS: KeyBinding[] = [
+  { keys: 'e', command: 'explorer:edit', description: 'Edit the open file' },
+  { keys: 'mod+s', command: 'explorer:save', description: 'Save the file being edited' }
+]
+
 const closedTabs: string[] = []
 
 /** Close a tab, remembering it so it can be reopened. */
@@ -376,6 +382,11 @@ export function diffCommandFor(e: KeyboardEvent, mac = isMac()): string | undefi
 /** The conflict-view command a key event triggers, if any; saving also works while editing the output. */
 export function conflictCommandFor(e: KeyboardEvent, mac = isMac()): string | undefined {
   return viewCommandFor(e, CONFLICT_KEYBINDINGS, mac, ['conflict:save'])
+}
+
+/** The file-explorer command a key event triggers, if any; saving also works while typing in the editor. */
+export function explorerCommandFor(e: KeyboardEvent, mac = isMac()): string | undefined {
+  return viewCommandFor(e, EXPLORER_KEYBINDINGS, mac, ['explorer:save'])
 }
 
 /** The app command a key event triggers even when the terminal has focus, if any. */

@@ -21,7 +21,7 @@ Most Git clients show you history. Karen is also where the work happens:
 ## Highlights
 
 - **A cockpit for coding agents:** Claude Code and OpenCode in the built-in terminal, one worktree per agent, working/waiting badges and notifications.
-- **A file explorer that keeps up with your agent:** the working copy as a tree with a "Go to file" filter, syntax-highlighted code with changed-line markers, Markdown previews and images, refreshed as files change on disk.
+- **A file explorer that keeps up with your agent:** the working copy as a tree with a "Go to file" filter, syntax-highlighted code with changed-line markers, Markdown previews and images, refreshed as files change on disk, and an editor to fix a few lines without leaving Karen.
 - **A graph that keeps up with big histories:** virtualised rows, older commits loaded as you scroll, and history search by message, author, SHA, path or content.
 - **Precise staging and review:** stage by file, hunk or line; split and word-level diffs; blame and file history that follow renames.
 - **Safe history editing:** interactive rebase, a three-way merge tool, an Undo toast after destructive actions, and previews of what an action would lose.
@@ -50,6 +50,7 @@ Most Git clients show you history. Karen is also where the work happens:
 - Markdown files as a rendered preview (relative links and images open from the repository) or as source; SVG as a picture or source
 - Images (PNG, JPEG, GIF, WebP, SVG, BMP, ICO, AVIF) with their size and dimensions, fitted or at 100%
 - Follows the disk: the tree and the open file reload as files are saved, by you or a coding agent
+- Edit a text file in place (`E`, then `⌘S` / `Ctrl+S`): the same syntax colours, find (`⌘F`), undo, line moves and bracket matching; the file keeps its line endings, a save can be undone from the toast, and when the file changes on disk while you have unsaved edits Karen asks whether to reload it or overwrite it
 - Add a file, a folder or selected lines to the coding agent's prompt as an `@file` reference; copy the path or a `path:line` reference; open the file in your external editor at a line
 
 #### Commit graph
@@ -63,7 +64,7 @@ Most Git clients show you history. Karen is also where the work happens:
 - Compare view: two commits, or a branch against the default branch (ahead/behind and changed files)
 
 #### Staging and committing
-- Stage, unstage and discard by file, hunk or line, with the keyboard or the mouse
+- Stage, unstage and discard by file, hunk or line, with the keyboard or the mouse; edit a hunk before staging it, in the code editor
 - Commit with templates, amend, sign-off, signing (and a signing test), and skipping hooks
 - Co-authored-by picker from recent authors, commit message history, and an optional Conventional Commits type/scope picker and lint
 - Push after commit, and `.gitignore` entries from the file list
@@ -81,7 +82,7 @@ Most Git clients show you history. Karen is also where the work happens:
 - Merge (fast-forward only, no fast-forward, squash), rebase, cherry-pick, revert and reset (soft, mixed, hard)
 - Interactive rebase: pick, reword, squash, fixup, drop and edit
 - Continue, skip or abort a merge, rebase, cherry-pick or revert in progress
-- Three-way merge tool with its own diff3, or take "ours"/"theirs" for whole files
+- Three-way merge tool with its own diff3, or take "ours"/"theirs" for whole files; the merged output is a code editor with syntax colours and find
 
 #### Remotes and hosting
 - Fetch (with prune), pull (merge, fast-forward only, rebase) and push (force, set upstream), with progress
