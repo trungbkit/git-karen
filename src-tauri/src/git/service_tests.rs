@@ -1070,16 +1070,16 @@ async fn searches_history_by_path_and_content() {
 
     // every branch, newest first; directories and globs as git pathspecs
     assert_eq!(svc.search_log(&repo, opts(&["src"], None)).await.unwrap(), [c.clone(), a.clone()]);
-    assert_eq!(svc.search_log(&repo, opts(&["*.md"], None)).await.unwrap(), [b.clone()]);
+    assert_eq!(svc.search_log(&repo, opts(&["*.md"], None)).await.unwrap(), std::slice::from_ref(&b));
     assert_eq!(svc.search_log(&repo, opts(&["docs", "src/a.rs"], None)).await.unwrap(), [c.clone(), b.clone(), a.clone()]);
     // -S: commits that change how often the string occurs
     assert_eq!(svc.search_log(&repo, opts(&[], Some("alpha"))).await.unwrap(), [b.clone(), a.clone()]);
-    assert_eq!(svc.search_log(&repo, opts(&["src"], Some("alpha"))).await.unwrap(), [a.clone()]);
-    assert_eq!(svc.search_log(&repo, opts(&[], Some("beta"))).await.unwrap(), [c.clone()]);
+    assert_eq!(svc.search_log(&repo, opts(&["src"], Some("alpha"))).await.unwrap(), std::slice::from_ref(&a));
+    assert_eq!(svc.search_log(&repo, opts(&[], Some("beta"))).await.unwrap(), std::slice::from_ref(&c));
     assert_eq!(svc.search_log(&repo, opts(&[], Some("--all"))).await.unwrap(), Vec::<String>::new());
     assert!(svc.search_log(&repo, opts(&["  "], Some(""))).await.is_err());
     let limited = SearchLogOptions { limit: Some(1), ..opts(&["src"], None) };
-    assert_eq!(svc.search_log(&repo, limited).await.unwrap(), [c.clone()]);
+    assert_eq!(svc.search_log(&repo, limited).await.unwrap(), std::slice::from_ref(&c));
     let past = SearchLogOptions { since: Some(1_000_000_000_000), ..opts(&["src"], None) };
     assert_eq!(svc.search_log(&repo, past).await.unwrap().len(), 2);
     let future = SearchLogOptions { since: Some(2_000_000_000_000), ..opts(&["src"], None) };

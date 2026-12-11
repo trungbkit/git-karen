@@ -24,6 +24,9 @@ use tauri::WebviewWindow;
 const INSET_X: f64 = 14.0;
 const INSET_Y: f64 = 20.0;
 
+/// A notification-center observer token, removed explicitly when the window closes.
+type Observer = Retained<ProtocolObject<dyn NSObjectProtocol>>;
+
 /// Positions the buttons now and keeps them there for the life of the window. Must run on the main thread.
 pub fn install(window: &WebviewWindow) {
     let (Some(_mtm), Ok(ptr)) = (MainThreadMarker::new(), window.ns_window()) else { return };
@@ -38,12 +41,10 @@ pub fn install(window: &WebviewWindow) {
             reposition(&window);
         }
     });
-    let observers: Rc<RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>> = Rc::default();
-    for name in
-        [unsafe { NSWindowDidResizeNotification }, unsafe { NSWindowDidExitFullScreenNotification }, unsafe { NSWindowDidBecomeKeyNotification }, unsafe {
-            NSWindowDidResignKeyNotification
-        }]
-    {
+    let observers: Rc<RefCell<Vec<Observer>>> = Rc::default();
+    let names =
+        unsafe { [NSWindowDidResizeNotification, NSWindowDidExitFullScreenNotification, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification] };
+    for name in names {
         let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(&ns_window), None, &on_layout) };
         observers.borrow_mut().push(token);
     }

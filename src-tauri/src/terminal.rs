@@ -260,7 +260,7 @@ mod tests {
     #[cfg(unix)]
     fn sets_a_utf8_locale_only_when_none_is_set() {
         assert_eq!(default_locale(|_| None), Some(("LANG", "en_US.UTF-8")));
-        assert_eq!(default_locale(|v| (v == "LANG").then(|| String::new())), Some(("LANG", "en_US.UTF-8")));
+        assert_eq!(default_locale(|v| (v == "LANG").then(String::new)), Some(("LANG", "en_US.UTF-8")));
         assert_eq!(default_locale(|v| (v == "LANG").then(|| "vi_VN.UTF-8".into())), None);
         assert_eq!(default_locale(|v| (v == "LC_CTYPE").then(|| "UTF-8".into())), None);
         assert_eq!(default_locale(|v| (v == "LC_ALL").then(|| "C".into())), None);

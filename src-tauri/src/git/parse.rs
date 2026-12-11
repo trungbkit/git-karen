@@ -530,8 +530,11 @@ pub fn parse_blame_porcelain(out: &str) -> Vec<BlameLine> {
     let mut res = Vec::new();
     // sha, line in the commit, line in the final file
     let mut cur: Option<(String, u32, u32)> = None;
-    let (mut author, mut date, mut summary, mut previous, mut path): (Option<String>, Option<i64>, Option<String>, Option<BlamePrevious>, Option<String>) =
-        (None, None, None, None, None);
+    let mut author: Option<String> = None;
+    let mut date: Option<i64> = None;
+    let mut summary: Option<String> = None;
+    let mut previous: Option<BlamePrevious> = None;
+    let mut path: Option<String> = None;
     for l in out.split('\n') {
         let Some((sha, orig_line, line)) = &cur else {
             if let Some(m) = BLAME_HEADER_RE.captures(l) {
@@ -765,7 +768,7 @@ mod tests {
 
     #[test]
     fn numstat_renames_and_binaries() {
-        let m = parse_numstat_z("1\t2\ta.txt\0-\t-\tb.png\03\t0\t\0old.txt\0new.txt\0");
+        let m = parse_numstat_z("1\t2\ta.txt\0-\t-\tb.png\x003\t0\t\0old.txt\0new.txt\0");
         assert_eq!(m["a.txt"], NumStat { additions: 1, deletions: 2, binary: false });
         assert!(m["b.png"].binary);
         assert_eq!(m["new.txt"], NumStat { additions: 3, deletions: 0, binary: false });
@@ -839,7 +842,7 @@ mod tests {
         let rec = |sha: &str, fields: &[&str]| format!("\x1e{sha}\0\n{}\0", fields.join("\0"));
         let out = [
             rec("4", &["M", "b c.txt"]),
-            format!("\x1e3\0"), // a merge: no status
+            "\x1e3\0".to_string(), // a merge: no status
             rec("2", &["R100", "a.txt", "b c.txt"]),
             rec("1", &["A", "a.txt"]),
         ]
@@ -854,7 +857,7 @@ mod tests {
             ]
         );
         // following a copy continues with the original file
-        let copied = [rec("3", &["C075", "src.txt", "dst.txt"]), format!("\x1e2\0"), rec("1", &["A", "src.txt"])].concat();
+        let copied = [rec("3", &["C075", "src.txt", "dst.txt"]), "\x1e2\0".to_string(), rec("1", &["A", "src.txt"])].concat();
         let paths: Vec<_> = parse_follow_paths(&copied, "dst.txt").into_iter().map(|(_, p, _)| p).collect();
         assert_eq!(paths, ["dst.txt", "src.txt", "src.txt"]);
     }

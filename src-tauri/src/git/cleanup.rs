@@ -135,7 +135,7 @@ impl GitService {
             }
             let gone = get(3) == "[gone]";
             let live_upstream = (!upstream.is_empty() && !gone).then(|| upstream.to_string());
-            let deletable = live_upstream.as_deref().is_some_and(|u| deletable_upstream(u));
+            let deletable = live_upstream.as_deref().is_some_and(deletable_upstream);
             let reason = if merged.contains(get(0)) {
                 "merged"
             } else if gone {

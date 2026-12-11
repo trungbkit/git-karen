@@ -115,7 +115,7 @@ impl AppStateStore {
         let favorite = self.state.recent.iter().find(|r| r.path == path).and_then(|r| r.favorite);
         let entry = RecentRepo { path: path.into(), name: basename(path), last_opened: now_ms(), favorite };
         let mut all: Vec<RecentRepo> = std::iter::once(entry).chain(self.state.recent.iter().filter(|r| r.path != path).cloned()).collect();
-        all.sort_by(|a, b| b.last_opened.cmp(&a.last_opened));
+        all.sort_by_key(|r| std::cmp::Reverse(r.last_opened));
         // favorites are never evicted
         let mut kept = 0;
         all.retain(|r| {

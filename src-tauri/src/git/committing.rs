@@ -32,7 +32,7 @@ pub fn parse_authors(out: &str) -> Vec<Author> {
         }
     }
     // stable: equal counts stay in order of their latest commit
-    authors.sort_by(|x, y| y.commits.cmp(&x.commits));
+    authors.sort_by_key(|a| std::cmp::Reverse(a.commits));
     authors
 }
 

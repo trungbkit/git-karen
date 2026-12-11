@@ -336,8 +336,14 @@ impl GitService {
                     "restoreFiles" => ret!(self.restore_files(r, a.get(1)?)),
                     "pushSha" => ret!(self.push_sha(r, &a.get::<String>(1)?, &a.get::<String>(2)?, &a.get::<String>(3)?, a.get(4)?)),
                     "cancelOperation" => to_value(self.cancel_operation(r)),
-                    "watch" => to_value(self.watch(r)),
-                    "unwatch" => to_value(self.unwatch(r)),
+                    "watch" => {
+                        self.watch(r);
+                        to_value(())
+                    }
+                    "unwatch" => {
+                        self.unwatch(r);
+                        to_value(())
+                    }
                     _ => Err(format!("Unknown method: {method}")),
                 }
             }
@@ -878,7 +884,7 @@ impl GitService {
         )?;
         let mut seen = HashSet::new();
         let mut res: Vec<Commit> = [grep, author, sha].iter().flat_map(|o| parse_log(o)).filter(|c| seen.insert(c.sha.clone())).collect();
-        res.sort_by(|a, b| b.committer.date.cmp(&a.committer.date));
+        res.sort_by_key(|c| std::cmp::Reverse(c.committer.date));
         res.truncate(limit as usize);
         Ok(res)
     }
