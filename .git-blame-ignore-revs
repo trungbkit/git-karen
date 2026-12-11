@@ -1,0 +1,5 @@
+# Formatting-only commits, skipped by git blame.
+# Use locally with: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style(rust): add rustfmt config and format the crate
+153ee87f17de98cfe2f8597d614eec48625ef526
