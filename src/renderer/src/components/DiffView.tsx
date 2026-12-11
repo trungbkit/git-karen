@@ -349,8 +349,10 @@ function MarkdownPreview({ diff, repoPath, target }: { diff: FileDiff; repoPath:
   const source = useMemo(() => fileViewText(diff), [diff])
   const { before, after } = imageSides(target, diff)
   const side = after ?? before
-  const base = useMemo(() => side && { repo: repoPath, rev: side.rev, path: side.path }, [repoPath, side?.rev, side?.path])
-  return <Markdown className="md-doc" source={source} base={base ?? undefined} />
+  const rev = side?.rev
+  const path = side?.path
+  const base = useMemo(() => (rev === undefined || path === undefined ? undefined : { repo: repoPath, rev, path }), [repoPath, rev, path])
+  return <Markdown className="md-doc" source={source} base={base} />
 }
 
 /** File View: the file as it is after the change, with added lines marked (deleted files show their old content). */

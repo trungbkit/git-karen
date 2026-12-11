@@ -85,6 +85,8 @@ export function AiReportView({ repo, task }: { repo: RepoTab; task: AiTask }) {
     }
     return () => {
       cancelled = true
+      // a counter, not a DOM node: bumping the latest value is what invalidates the run in flight
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       run.current++
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

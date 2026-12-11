@@ -31,6 +31,7 @@ const LETTER_KEY_NAMES = new Set(['Dead', 'Process', 'Unidentified'])
  */
 function typesText(e: KeyLike): boolean {
   if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.altKey || e.metaKey) return false
+  // eslint-disable-next-line no-control-regex -- any character outside ASCII
   if (/[^\x00-\x7f]/.test(e.key)) return true
   if (e.key.length < 2) return false
   return !/^[A-Z][A-Za-z0-9]*$/.test(e.key) || (/^Key[A-Z]$/.test(e.code) && !LETTER_KEY_NAMES.has(e.key))

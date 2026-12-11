@@ -23,7 +23,7 @@ export interface LogBlock {
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g
-const STAMP = /^﻿?(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z ?/
+const STAMP = /^\uFEFF?(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z ?/
 const COMMAND = /^##\[(group|endgroup|error|warning|notice|debug|command|section)\]/
 
 export function stripAnsi(s: string): string {

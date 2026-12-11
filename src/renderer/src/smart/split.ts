@@ -142,7 +142,7 @@ function extractJson(raw: string): unknown {
     try {
       return JSON.parse(text.slice(start, end + 1))
     } catch (e) {
-      throw new Error(`The AI reply is not valid JSON: ${(e as Error).message}`)
+      throw new Error(`The AI reply is not valid JSON: ${(e as Error).message}`, { cause: e })
     }
   }
 }

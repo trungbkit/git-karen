@@ -16,17 +16,18 @@ export function GitflowModal() {
   const [form, setForm] = useState<GitflowConfig | null>(null)
   const close = () => setModal(null)
 
+  const repoPath = repo?.path
   useEffect(() => {
-    if (!repo) return
+    if (!repoPath) return
     let cancelled = false
-    window.git.gitflowConfig(repo.path).then(
+    window.git.gitflowConfig(repoPath).then(
       (c) => !cancelled && setConfig(c),
       () => !cancelled && setConfig(null)
     )
     return () => {
       cancelled = true
     }
-  }, [repo?.path])
+  }, [repoPath])
 
   useEffect(() => {
     if (config !== null || !repo || form) return

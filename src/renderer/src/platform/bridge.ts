@@ -12,7 +12,7 @@ async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
     return await invoke<T>(cmd, args)
   } catch (e) {
     // Rust errors arrive as plain strings; callers expect Error objects with the git message intact
-    throw new Error(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e))
+    throw new Error(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), { cause: e })
   }
 }
 

@@ -20,6 +20,8 @@ const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.is
 export function useRovingFocus(container: RefObject<HTMLElement | null>, { items, horizontal = false }: Options) {
   // the container may mount after the component (conditional rendering): follow whatever the ref holds
   const [root, setRoot] = useState<HTMLElement | null>(null)
+  // runs after every render on purpose; it only sets state when the ref changed, so it cannot loop
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (container.current !== root) setRoot(container.current)
   })

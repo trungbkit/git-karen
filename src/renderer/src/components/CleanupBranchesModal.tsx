@@ -165,6 +165,8 @@ function CleanupForm({ repo, initialBase }: { repo: RepoTab; initialBase?: strin
       }
     })()
     return () => {
+      // a counter, not a DOM node: bumping the latest value is what invalidates the scan in flight
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       scanId.current++
     }
   }, [repo.path, base, protectedBranches, rescan])
@@ -190,6 +192,7 @@ function CleanupForm({ repo, initialBase }: { repo: RepoTab; initialBase?: strin
       live = false
     }
     // prs is left out on purpose: results arriving must not ask again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo.path, hostingRemote, lookups])
   const groups = groupRows(rows)
   const ordered = groups.flatMap((g) => g.rows)

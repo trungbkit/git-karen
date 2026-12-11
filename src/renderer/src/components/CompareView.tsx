@@ -64,7 +64,7 @@ export function CompareView({ repo, from, to }: { repo: RepoTab; from: string; t
   }, [repo.path, key])
 
   const data = state.data
-  const files = data?.files ?? []
+  const files = useMemo(() => data?.files ?? [], [data])
   useEffect(() => {
     if (!data) return
     if (!path || !data.files.some((f) => f.path === path)) setPath(data.files[0]?.path ?? null)

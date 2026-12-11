@@ -56,6 +56,8 @@ export function Markdown({ source, className, base, breaks }: { source: string; 
     return () => {
       cancelled = true
     }
+    // base is compared by value: callers may build a new object on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, base?.repo, base?.rev, base?.path])
 
   // code blocks with a known language

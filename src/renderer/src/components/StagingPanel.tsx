@@ -149,11 +149,13 @@ export function StagingPanel({ repo }: { repo: RepoTab }) {
   }, [repo.path])
 
   // a diff opened from elsewhere (diff view navigation, another panel) replaces a selection it is not part of
+  const selectedPath = selected?.path
+  const selectedStaged = selected?.staged
   useEffect(() => {
-    if (!selected) return
-    const list: ListKind = selected.staged ? 'staged' : 'unstaged'
-    setSel((s) => (s && !(s.list === list && s.paths.has(selected.path)) ? null : s))
-  }, [selected?.path, selected?.staged])
+    if (selectedPath === undefined) return
+    const list: ListKind = selectedStaged ? 'staged' : 'unstaged'
+    setSel((s) => (s && !(s.list === list && s.paths.has(selectedPath)) ? null : s))
+  }, [selectedPath, selectedStaged])
 
   const query = filter?.trim().toLowerCase() ?? ''
   const shown = useMemo(() => {

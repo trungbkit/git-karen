@@ -39,6 +39,7 @@ function useDiscoveredRepos(dirs: string[]) {
       live = false
     }
     // `dirs` changes exactly when its key does
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, run])
   return { repos, scanning, rescan: () => setRun((n) => n + 1) }
 }

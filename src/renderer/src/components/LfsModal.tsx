@@ -31,12 +31,13 @@ export function LfsModal() {
   const [pattern, setPattern] = useState('')
   const close = () => setModal(null)
 
+  const repoPath = repo?.path
   const load = useCallback(async () => {
-    if (!repo) return
-    setInstalled(await window.git.lfsInstalled(repo.path).catch(() => false))
-    const attrs = await window.git.fileContent(repo.path, null, '.gitattributes').catch(() => '')
+    if (!repoPath) return
+    setInstalled(await window.git.lfsInstalled(repoPath).catch(() => false))
+    const attrs = await window.git.fileContent(repoPath, null, '.gitattributes').catch(() => '')
     setPatterns(parseLfsPatterns(attrs))
-  }, [repo?.path])
+  }, [repoPath])
 
   useEffect(() => {
     void load()

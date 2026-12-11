@@ -62,10 +62,12 @@ export class LineTracker {
   feed(data: string): string[] {
     const submitted: string[] = []
     // a paste or an escape sequence arrives as one chunk
+    // eslint-disable-next-line no-control-regex -- matches bracketed-paste markers
     if (data.includes('\x1b') && !/^\x1b\[20[01]~/.test(data)) {
       this.known = false
       return submitted
     }
+    // eslint-disable-next-line no-control-regex -- strips bracketed-paste markers
     for (const ch of data.replace(/\x1b\[20[01]~/g, '')) {
       if (ch === '\r' || ch === '\n') {
         if (this.known && this.line.trim()) submitted.push(this.line)
