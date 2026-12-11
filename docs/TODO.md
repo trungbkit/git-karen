@@ -2,7 +2,6 @@
 
 ## Not built yet
 - Bitbucket and Azure DevOps APIs (today they only get remote detection and web links).
-- Virtualised left panel for repositories with thousands of branches.
 
 ## Needs manual testing in the app
 Each feature below has unit or integration tests, but nobody has clicked through it in a running app yet.
@@ -31,11 +30,12 @@ Each feature below has unit or integration tests, but nobody has clicked through
 - Themes (Nord, Solarized, custom accent, following the system theme), compact density, skeletons, progress bars, error toasts with action buttons, focus rings, `prefers-reduced-motion`.
 - Clone progress with a large repository.
 - Shallow clone and sparse checkout: clone a large GitHub repository with History › Last 1 commit (progress, Stop clone); the graph shows the cut-off lane and the footer reads "History is shallow"; Fetch 100 more, then Fetch full history (the footer becomes "Beginning of history", the status bar's Shallow goes away). Auto-fetch on a shallow clone keeps it shallow. Clone with "Only these folders" (two folders): only they and the top-level files are on disk, the status bar reads "Sparse checkout: 2 folders"; Repository › Sparse Checkout… adds a folder, then turns it off; with uncommitted changes in a folder being removed, the warning lists them. A repository with submodules cloned shallow. "Only this branch" with a branch name, and History › Since a date. Compare view and the "behind" banner on a shallow clone show "may be incomplete".
+- Left panel with thousands of refs (`scripts/make-many-branches.sh <folder>` makes a repository with 5,000 branches in nested folders, 2,000 tags and 50 remote branches): scroll fast from top to bottom and back (no blank rows, no jumps), filter, collapse and open sections and folders, sort by date. Keyboard only: Down from the filter into the tree, Up/Down/Home/End/PageUp/PageDown, Right/Left to open, close and go to the parent, Enter and Space, Shift+F10 and the Menu key on every kind of row (branch, folder, remote, tag, stash, submodule, worktree, pull request, Actions run and job, section header); scroll the focused row out of view with the mouse, then press Down (focus stays). Solo and hide buttons, the hover card, double-click to check out, a pull request and an Actions run (open it, a job's log, Show more, Current branch only) with a GitHub token, and the Connect and Retry messages in a narrow panel. VoiceOver reads the level and position ("3 of 12") of rows.
 - Clean up merged branches on a repository that uses squash merges: squash-merged branches turn ticked as the checks come in, protected branches never show, and deleting the checked-out branch switches to the base first. Group checkboxes and shift-click ranges, the list of commits not in the base, the base and remote choice kept per repo, and the "to clean up" badge on Local appearing after a fetch and going away once the dialog was opened. A local branch as the base (and a repository without remotes), and the `merged in #123` / `#123 closed` labels on upstream-deleted branches with a GitHub and a GitLab token.
 
 ## Measurements still to take
 - Word-diff cost on a 5,000-line diff inside the app's WKWebView (so far it has only been measured in Chromium).
-- Left panel scrolling on a real repository with 200+ branches.
+- Left panel inside WKWebView with `scripts/make-many-branches.sh`: first render, frames while scrolling and refresh time (in Node, listing the rows takes under 1 ms for 7,000 rows and building the branch trees about 4 ms). `git for-each-ref` for the 7,100 refs of that repository takes about 0.27 s, of which `%(upstream:track)` is about 0.04 s.
 - A screen reader pass (VoiceOver) over open repo → stage → commit → push.
 - Windows and Linux builds of the `keyring` backend.
 - Loading older commits on a repository with 20,000+ commits inside WKWebView: `git log`, the IPC transfer and the layout per page (the layout alone takes about 13 ms for 20,000 commits and 35 ms for 50,000 in Node). Each page reloads the log from the top; switch to `--skip` with de-duplication only if this proves slow.

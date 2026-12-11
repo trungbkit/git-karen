@@ -1,4 +1,4 @@
-# Kế hoạch: lệnh Git bằng ngôn ngữ tự nhiên, shallow/sparse clone, left panel ảo hóa, menu bar
+# Kế hoạch: lệnh Git bằng ngôn ngữ tự nhiên, menu bar
 
 Tài liệu này dành cho người (hoặc AI model) thực thi không có ngữ cảnh trước đó. Đọc hết mục 1, 2 và 3 trước khi sửa code. Mỗi mục từ T1 trở đi là một phần việc độc lập, làm được trong một phiên riêng, trên một nhánh riêng, thành một PR riêng.
 
@@ -38,7 +38,6 @@ Cỡ: S = dưới nửa ngày, M = một đến hai ngày, L = nhiều ngày. C�
 | Mục | Cỡ | Chủ dự án cần chốt |
 |---|---|---|
 | T1. Biểu tượng trên menu bar macOS | M | Chỉ macOS (mặc định) hay cả Windows/Linux; bật mặc định hay không |
-| V1. Left panel ảo hóa | M | |
 | N1. Lệnh Git bằng ngôn ngữ tự nhiên trong command palette | L | Những thao tác AI được phép đề xuất (mặc định: chỉ thao tác local, không push) |
 
 Làm theo thứ tự trong bảng: từ ít rủi ro đến nhiều rủi ro, và mục sau dùng lại được kinh nghiệm của mục trước. Các mục độc lập về logic nhưng cùng sửa vài file dùng chung (`types.ts`, `gitMethods.ts`, `service.rs`, `keybindings.ts`, `PreferencesModal.tsx`, `README.md`). Có thể làm song song trong các worktree riêng, nhưng merge lần lượt và rebase nhánh sau lên `main` mới nhất trước khi merge.
@@ -104,59 +103,6 @@ Làm theo thứ tự trong bảng: từ ít rủi ro đến nhiều rủi ro, v�
 **Ngoài phạm vi:** giữ agent chạy sau khi đóng cửa sổ cuối. Pty gắn với cửa sổ, đổi điều này là một thay đổi kiến trúc riêng. Ghi vào TODO như một ý cho sau.
 
 **Bấm thử:** agent working, rồi waiting, rồi bấm từ tray khi Karen ở nền, khi bị thu nhỏ và khi ở Space khác; hai repo mỗi repo một agent; tắt preference; menu bar sáng và tối; đóng cửa sổ cuối (tray còn và "Open Karen" chạy).
-
----
-
-## V1. Left panel ảo hóa
-
-**Mục tiêu.** Left panel cuộn mượt với repo có hàng nghìn nhánh hoặc tag. Hành vi hiện có giữ nguyên: lọc, thu gọn theo thư mục, context menu, solo/hide, hover card, điều khiển bằng bàn phím.
-
-**Hiện trạng.**
-- `src/renderer/src/components/LeftPanel.tsx` (khoảng 529 dòng) render DOM thường.
-- Các section theo thứ tự: Local, Remote (mỗi remote một thư mục), Pull requests (`PullRequestList.tsx`), Actions (`ActionsList.tsx`), Tags, Stashes, Submodules, Worktrees.
-- `renderTree` (126–141) đệ quy dựng cây. Cây được dựng từ `util/refTree.ts` (`buildRefTree`, `filterRefItems`, có test).
-- Mỗi `RefRow` (376–440) có `useHoverCard()` riêng và chạy `hiddenRefs.includes`, `soloRefs.includes`, `worktreeForBranch` (một lần `find` tuyến tính).
-- Trạng thái thu gọn nằm trong `prefs.collapsedGroups[repo.path][key]`.
-- Bàn phím: `useRovingFocus` (`ui/roving.ts`) tìm hàng bằng `querySelectorAll` trên DOM. Cách này **hỏng khi ảo hóa**, vì hàng ngoài màn hình không được mount.
-- Mẫu gần nhất để chép: cây file trong `FileExplorer.tsx`.
-  - Làm phẳng cây bằng `util/fileTree.ts` thành các hàng có `depth` và `expanded`.
-  - Render một cửa sổ hàng với overscan 10, và một spacer có `paddingTop`.
-  - Phím mũi tên và cuộn tới hàng đều dựa trên chỉ số (index).
-
-**Các bước.**
-
-1. **Làm phẳng thành danh sách hàng** (`util/leftPanelRows.ts`, hàm thuần, có test):
-   - Đầu vào là repo, prefs (collapsed, filter), dữ liệu PR và Actions.
-   - Đầu ra là `Row[]`, mỗi hàng một trong các kiểu: section header, thư mục ref, ref, remote, stash, submodule, worktree, PR, Actions run, hàng "empty" hoặc "loading".
-   - Mỗi hàng có `key` ổn định và `height`. Dùng chiều cao cố định theo kiểu hàng, lấy từ `--row-h` trong `styles/shell.css`. Nếu PR hoặc Actions có hàng cao khác thì hỗ trợ chiều cao thay đổi bằng mảng tổng tiền tố và tìm nhị phân, đừng ép mọi thứ cùng cao.
-   - Section thu gọn thì chỉ có hàng header. Khi đang lọc thì mở hết, như hiện tại.
-2. **PR và Actions:**
-   - Hai section này đang là component tự lấy dữ liệu. Tách hook lấy dữ liệu (`usePullRequests`, `useActionRuns`) ra khỏi phần render, để `LeftPanel` có dữ liệu mà làm phẳng.
-   - Phần render từng hàng giữ thành component nhỏ (`PullRequestRow`, `ActionRunRow`).
-   - Kiểm tra polling của chúng không đổi tần suất.
-3. **Render cửa sổ hàng** trong `.lp-scroll`:
-   - Đo chiều cao bằng `ResizeObserver`. Tính `first`/`last` theo `scrollTop`, overscan khoảng 10.
-   - Chỉ mount các hàng trong cửa sổ, đặt tuyệt đối hoặc dùng spacer như FileExplorer.
-   - Header của section đang cuộn qua có thể dính trên đầu (sticky). Không bắt buộc; làm nếu dễ.
-4. **Bàn phím theo chỉ số:**
-   - Thay `useRovingFocus` trong panel này bằng một focus index lưu trong state.
-   - Up/Down/Home/End/PageUp/PageDown đổi index, cuộn tới hàng, rồi focus hàng sau khi nó được mount.
-   - Enter/Space: hành động như click. Right/Left: mở hoặc thu thư mục và section. Shift+F10 và phím Menu: context menu.
-   - ArrowDown từ ô lọc vào hàng đầu tiên.
-   - Giữ `role="tree"`, `aria-level`, `aria-expanded` và `aria-setsize`/`aria-posinset` để trình đọc màn hình vẫn biết vị trí.
-   - Nếu `ui/roving.ts` còn được nơi khác dùng thì giữ nguyên nó.
-5. **Bớt việc trên mỗi hàng:**
-   - `hiddenRefs` và `soloRefs` thành `Set` (memo).
-   - `worktreeForBranch` thành `Map` dựng một lần.
-   - Hover card: một instance dùng chung cho cả panel, gắn theo hàng đang hover, thay vì mỗi hàng một hook. Hoặc giữ mỗi hàng một hook nếu đo thấy ổn, vì giờ chỉ còn vài chục hàng được mount.
-6. **`revealRef`** (`LeftPanel.tsx` 38–70) và mọi chỗ cuộn tới một ref trong panel: chuyển sang cuộn theo index, mở thư mục cha nếu đang thu gọn.
-7. **Đo đạc:**
-   - Thêm script `scripts/make-many-branches.sh` (hoặc fixture trong test) tạo repo có 5.000 nhánh lồng thư mục, 2.000 tag và 50 remote branch.
-   - Ghi kết quả vào PR: thời gian render lần đầu, khung hình khi cuộn, thời gian refresh. Đo trong app (WKWebView), không chỉ trong Chromium.
-   - Nếu `for-each-ref` với `%(upstream:track)` (`service.rs` `refs`, khoảng 594–676) chậm rõ ở 5.000 nhánh, ghi vào TODO mục "Measurements still to take". Không sửa backend trong mục này.
-8. **Tài liệu:** gỡ "Virtualised left panel…" khỏi TODO "Not built yet"; thêm dòng đo vào "Measurements" nếu còn việc.
-
-**Bấm thử:** repo 5.000 nhánh (cuộn, lọc, thu gọn, mở); toàn bộ bằng bàn phím; context menu từng loại hàng; solo/hide; double-click checkout; click PR và Actions; VoiceOver đọc được vị trí trong cây.
 
 ---
 

@@ -78,6 +78,7 @@ Most Git clients show you history. Karen is also where the work happens:
 
 #### Branches, tags and history
 - Create, rename, delete, check out and set upstream for branches; check out remote branches as tracking branches
+- A left panel that stays fast with thousands of branches and tags: only the rows in view are drawn, with a filter, folders by `/` prefix, and full keyboard and screen reader support
 - Clean up merged branches: list the local branches already merged into a remote or local branch, including squash and rebase merges, and delete them, and optionally their branches on the remote, in one step
 - Annotated and lightweight tags, pushed to or deleted from remotes
 - Merge (fast-forward only, no fast-forward, squash), rebase, cherry-pick, revert and reset (soft, mixed, hard)

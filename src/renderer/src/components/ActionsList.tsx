@@ -1,23 +1,21 @@
 // "Actions" section of the left panel: the repository's recent GitHub Actions runs on every branch (or the current
 // one), live while something runs. A run opens into its jobs, a job into its log; the context menu re-runs, cancels,
-// opens on GitHub or shows the commit in the graph. Shown only for GitHub repos.
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+// opens on GitHub or shows the commit in the graph. Shown only for GitHub repos. The panel lists the rows
+// (`util/leftPanelRows.ts`); `useActionRuns` holds the data.
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { CiState, WorkflowJob, WorkflowRun } from '@shared/integrations'
 import { useStore, type RepoTab } from '../state/store'
 import { FAST_POLL_MS, useHosting, useRepoHosting, useWorkflowRuns } from '../state/hosting'
-import { openIntegrationsSettings, openPullRequest } from '../actions/hostingActions'
+import { openPullRequest } from '../actions/hostingActions'
 import { copyText, fetchMoreHistory } from '../actions/refActions'
 import { showContextMenu, type MenuItem } from '../ui/ContextMenu'
 import { Icon } from '../ui/Icon'
-import { fuzzyMatch } from '../util/fuzzy'
 import { relativeTime } from '../util/format'
+import { shownRuns, type ActionsInput, type RowAttrs } from '../util/leftPanelRows'
 import { scrollToSha } from '../graph/nav'
 import { CiIcon } from '../graph/CiBadge'
 import { jobState } from './JobLogView'
 import '../styles/hosting.css'
-
-/** Runs shown before "Show more" */
-const PAGE = 15
 
 const STATE_LABEL: Record<CiState, string> = { success: 'passed', failure: 'failed', pending: 'running', neutral: 'skipped' }
 
@@ -107,19 +105,35 @@ function runMenuItems(repo: RepoTab, run: WorkflowRun): MenuItem[] {
   ]
 }
 
-interface Props {
-  repo: RepoTab
-  filter: string
-  isCollapsed(key: string): boolean
-  onToggle(key: string): void
+export interface RunJobsState {
+  /** null while loading */
+  jobs: WorkflowJob[] | null
+  error: string | null
 }
 
-export function ActionsSection({ repo, filter, isCollapsed, onToggle }: Props) {
-  const collapsed = isCollapsed('actions')
+export interface ActionRuns {
+  /** What the panel lists; absent when the repository is not on GitHub */
+  input?: ActionsInput
+  /** Runs running or queued */
+  running: number
+  loading: boolean
+  onlyCurrent: boolean
+  setOnlyCurrent(value: boolean): void
+  /** The branch listed when `onlyCurrent` */
+  branch: string | null
+  showMore(): void
+  toggleRun(id: number): void
+}
+
+/**
+ * The Actions section's data and state: the repository's runs (on every branch or the current one), loaded and polled
+ * while the section is open, which runs are opened and their jobs, polled while they run.
+ */
+export function useActionRuns(repo: RepoTab, collapsed: boolean, filter: string): ActionRuns {
   const info = useRepoHosting(repo.path)
   const [onlyCurrent, setOnlyCurrent] = useState(false)
   const [more, setMore] = useState(false)
-  const [open, setOpen] = useState<Set<number>>(new Set())
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set())
   const branch = onlyCurrent ? currentBranch(repo) : null
   const state = useWorkflowRuns(repo.path, !collapsed, branch)
   // re-render the ages and running durations
@@ -129,109 +143,141 @@ export function ActionsSection({ repo, filter, isCollapsed, onToggle }: Props) {
     const id = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(id)
   }, [collapsed])
-  if (info?.kind !== 'github') return null
 
-  const f = filter.trim()
-  const all = state?.branch === branch ? (state?.list ?? []) : []
-  const runs = all.filter((r) => !f || fuzzyMatch(f, `${r.workflow} ${r.title} ${r.branch ?? ''} #${r.number} ${r.event}`) !== null)
-  const running = all.filter((r) => r.status !== 'completed').length
-  const shown = more || f ? runs : runs.slice(0, PAGE)
-  const toggleRun = (id: number) =>
-    setOpen((s) => {
-      const next = new Set(s)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
-
-  let body: ReactNode
-  if (!info.connected) {
-    body = (
-      <div className="lp-pr-msg">
-        <span>Add a GitHub token to see the Actions runs of {info.path}.</span>
-        <button className="btn small" onClick={openIntegrationsSettings}>
-          Connect GitHub…
-        </button>
-      </div>
-    )
-  } else if (!state?.list || state.branch !== branch) {
-    body = state?.error ? (
-      <div className="lp-pr-msg error">
-        <span>{state.error}</span>
-        <button className="btn small" onClick={() => void useHosting.getState().loadRuns(repo.path, branch)}>
-          Retry
-        </button>
-      </div>
-    ) : (
-      <div className="lp-pr-msg">Loading…</div>
-    )
-  } else {
-    body = (
-      <>
-        {state.error && <div className="lp-pr-msg error">{state.error}</div>}
-        {shown.map((run) => (
-          <RunRow key={run.id} repo={repo} run={run} open={open.has(run.id)} onToggle={() => toggleRun(run.id)} />
-        ))}
-        {runs.length === 0 && <div className="lp-empty">{f ? 'No match' : onlyCurrent ? `No runs on ${branch ?? 'this branch'}` : 'No workflow runs'}</div>}
-        {!more && !f && runs.length > PAGE && (
-          <div className="lp-row lp-more" role="treeitem" style={{ paddingLeft: 24 }} onClick={() => setMore(true)}>
-            <span className="ellipsis">Show {runs.length - PAGE} more…</span>
-          </div>
-        )}
-      </>
-    )
+  const github = info?.kind === 'github'
+  const runs = state && state.branch === branch ? state.list : null
+  // the open runs on screen load their jobs
+  const openRuns = github && info.connected && !collapsed && runs && open.size > 0 ? shownRuns(runs, filter.trim(), more).shown.filter((r) => open.has(r.id)) : []
+  const jobs = useRunJobs(repo.path, openRuns)
+  const toggleRun = useCallback(
+    (id: number) =>
+      setOpen((prev) => {
+        const next = new Set(prev)
+        if (!next.delete(id)) next.add(id)
+        return next
+      }),
+    []
+  )
+  const path = github ? info.path : null
+  const connected = !!info?.connected
+  const error = state?.error ?? null
+  // the same object while nothing changed, so the panel does not list its rows again on every render
+  const input = useMemo<ActionsInput | undefined>(
+    () => (path === null ? undefined : { path, connected, runs, error, more, onlyCurrent, branch, open, jobs }),
+    [path, connected, runs, error, more, onlyCurrent, branch, open, jobs]
+  )
+  return {
+    input,
+    running: (runs ?? []).filter((r) => r.status !== 'completed').length,
+    loading: !!state?.loading,
+    onlyCurrent,
+    setOnlyCurrent,
+    branch,
+    showMore: () => setMore(true),
+    toggleRun
   }
+}
 
+/** Jobs of `runs`: loaded when a run opens and when it changes (a job finished, a re-run started), polled while it runs. */
+function useRunJobs(repo: string, runs: readonly WorkflowRun[]): ReadonlyMap<number, RunJobsState> {
+  const remote = useHosting((s) => s.info[repo]?.remote ?? null)
+  const [jobs, setJobs] = useState<ReadonlyMap<number, RunJobsState>>(() => new Map())
+  // runs open now: an answer for a run closed meanwhile is dropped
+  const openIds = useRef<ReadonlySet<number>>(new Set())
+  const load = useCallback(
+    async (id: number) => {
+      try {
+        const list = await window.integrations.workflowJobs(repo, remote, id)
+        if (openIds.current.has(id)) setJobs((m) => new Map(m).set(id, { jobs: list, error: null }))
+      } catch (e) {
+        if (openIds.current.has(id)) setJobs((m) => new Map(m).set(id, { jobs: m.get(id)?.jobs ?? null, error: (e as Error).message }))
+      }
+    },
+    [repo, remote]
+  )
+
+  // the version of each open run last loaded, for the `load` it was loaded with
+  const loaded = useRef({ load, versions: new Map<number, string>() })
+  const signature = runs.map((r) => `${r.id}:${r.updatedAt}:${r.attempt}`).join(',')
+  useEffect(() => {
+    if (loaded.current.load !== load) loaded.current = { load, versions: new Map() }
+    const { versions } = loaded.current
+    const ids = new Set(runs.map((r) => r.id))
+    openIds.current = ids
+    // a closed run forgets its jobs: opened again, it loads them afresh
+    for (const id of [...versions.keys()]) if (!ids.has(id)) versions.delete(id)
+    setJobs((m) => ([...m.keys()].every((id) => ids.has(id)) ? m : new Map([...m].filter(([id]) => ids.has(id)))))
+    for (const r of runs) {
+      const version = `${r.updatedAt}:${r.attempt}`
+      if (versions.get(r.id) === version) continue
+      versions.set(r.id, version)
+      void load(r.id)
+    }
+    // `signature` stands for `runs`, a new array every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, load])
+
+  // keep up while a run or one of its jobs runs
+  const active = runs
+    .filter((r) => r.status !== 'completed' || !!jobs.get(r.id)?.jobs?.some((j) => j.status !== 'completed'))
+    .map((r) => r.id)
+    .join(',')
+  useEffect(() => {
+    if (!active) return
+    const ids = active.split(',').map(Number)
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'hidden') for (const run of ids) void load(run)
+    }, FAST_POLL_MS)
+    return () => clearInterval(id)
+  }, [active, load])
+  return jobs
+}
+
+/** The section header's running badge and its buttons: current branch only, refresh. */
+export function ActionsHeaderExtras({ repo, actions, connected }: { repo: string; actions: ActionRuns; connected: boolean }) {
   const stop = (fn: () => void) => (e: MouseEvent) => {
     e.stopPropagation()
     fn()
   }
+  const { running, onlyCurrent, branch } = actions
   return (
-    <div className="lp-section">
-      <div
-        className="lp-section-header"
-        role="treeitem"
-        aria-expanded={!collapsed}
-        onClick={() => onToggle('actions')}
-        onContextMenu={(e) =>
-          showContextMenu(e, [
-            { label: 'All branches', hint: onlyCurrent ? undefined : '✓', onClick: () => setOnlyCurrent(false) },
-            { label: 'Current branch only', hint: onlyCurrent ? '✓' : undefined, onClick: () => setOnlyCurrent(true) },
-            'separator',
-            !!info.connected && { label: 'Open Actions on GitHub', onClick: () => void window.app.openExternal(`${info.webUrl}/actions`) }
-          ])
-        }
-      >
-        <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={11} />
-        <Icon name="workflow" size={13} />
-        <span className="lp-section-title">Actions</span>
-        {running > 0 && (
-          <span className="lp-run-badge" title={`${running} running or queued`}>
-            <CiIcon state="pending" size={10} /> {running}
-          </span>
-        )}
-        {info.connected && (
-          <>
-            <button
-              className={`icon-btn lp-add${onlyCurrent ? ' on' : ''}`}
-              title={onlyCurrent ? `Showing ${branch ?? 'the current branch'} only; click for all branches` : 'Show the current branch only'}
-              aria-label="Current branch only"
-              aria-pressed={onlyCurrent}
-              onClick={stop(() => setOnlyCurrent((v) => !v))}
-            >
-              <Icon name="branch" size={12} />
-            </button>
-            <button className="icon-btn lp-add" title="Refresh" aria-label="Refresh Actions runs" onClick={stop(() => void useHosting.getState().loadRuns(repo.path, branch))}>
-              <Icon name="refresh" size={12} className={state?.loading ? 'spin' : undefined} />
-            </button>
-          </>
-        )}
-      </div>
-      {!collapsed && <div className="lp-section-body">{body}</div>}
-    </div>
+    <>
+      {running > 0 && (
+        <span className="lp-run-badge" title={`${running} running or queued`}>
+          <CiIcon state="pending" size={10} /> {running}
+        </span>
+      )}
+      {connected && (
+        <>
+          <button
+            className={`icon-btn lp-add${onlyCurrent ? ' on' : ''}`}
+            title={onlyCurrent ? `Showing ${branch ?? 'the current branch'} only; click for all branches` : 'Show the current branch only'}
+            aria-label="Current branch only"
+            aria-pressed={onlyCurrent}
+            onClick={stop(() => actions.setOnlyCurrent(!onlyCurrent))}
+          >
+            <Icon name="branch" size={12} />
+          </button>
+          <button className="icon-btn lp-add" title="Refresh" aria-label="Refresh Actions runs" onClick={stop(() => void useHosting.getState().loadRuns(repo, branch))}>
+            <Icon name="refresh" size={12} className={actions.loading ? 'spin' : undefined} />
+          </button>
+        </>
+      )}
+    </>
   )
 }
 
-function RunRow({ repo, run, open, onToggle }: { repo: RepoTab; run: WorkflowRun; open: boolean; onToggle(): void }) {
+/** Context menu of the section header. */
+export function actionsHeaderMenu(actions: ActionRuns, connected: boolean, webUrl: string): MenuItem[] {
+  return [
+    { label: 'All branches', hint: actions.onlyCurrent ? undefined : '✓', onClick: () => actions.setOnlyCurrent(false) },
+    { label: 'Current branch only', hint: actions.onlyCurrent ? '✓' : undefined, onClick: () => actions.setOnlyCurrent(true) },
+    'separator',
+    connected && { label: 'Open Actions on GitHub', onClick: () => void window.app.openExternal(`${webUrl}/actions`) }
+  ]
+}
+
+export function RunRow({ repo, run, open, onToggle, attrs }: { repo: RepoTab; run: WorkflowRun; open: boolean; onToggle(): void; attrs: RowAttrs }) {
   const state = runState(run)
   const active = run.status !== 'completed'
   const created = Date.parse(run.createdAt)
@@ -246,28 +292,53 @@ function RunRow({ repo, run, open, onToggle }: { repo: RepoTab; run: WorkflowRun
     .filter(Boolean)
     .join('\n')
   return (
-    <>
-      <div
-        className={`lp-row lp-run${active ? ' active' : ''}`}
-        role="treeitem"
-        aria-expanded={open}
-        aria-label={`${run.workflow} #${run.number} ${STATE_LABEL[state]}, ${run.title}`}
-        style={{ paddingLeft: 10 }}
-        title={tip}
-        onClick={onToggle}
-        onDoubleClick={() => revealCommit(repo, run.sha)}
-        onContextMenu={(e) => showContextMenu(e, runMenuItems(repo, run))}
-      >
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} />
-        <CiIcon state={state} />
-        <span className="ellipsis lp-name">
-          <span className="lp-run-wf">{run.workflow}</span> <span className="lp-run-title">{run.title}</span>
-        </span>
-        {run.branch && <span className="lp-run-branch ellipsis">{run.branch}</span>}
-        <span className="lp-run-age">{active ? took : Number.isNaN(created) ? '' : shortAge(created)}</span>
-      </div>
-      {open && <RunJobs repo={repo.path} run={run} />}
-    </>
+    <div
+      {...attrs}
+      className={`lp-row lp-run${active ? ' active' : ''}`}
+      role="treeitem"
+      aria-expanded={open}
+      aria-label={`${run.workflow} #${run.number} ${STATE_LABEL[state]}, ${run.title}`}
+      style={{ ...attrs.style, paddingLeft: 10 }}
+      title={tip}
+      onClick={onToggle}
+      onDoubleClick={() => revealCommit(repo, run.sha)}
+      onContextMenu={(e) => showContextMenu(e, runMenuItems(repo, run))}
+    >
+      <Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} />
+      <CiIcon state={state} />
+      <span className="ellipsis lp-name">
+        <span className="lp-run-wf">{run.workflow}</span> <span className="lp-run-title">{run.title}</span>
+      </span>
+      {run.branch && <span className="lp-run-branch ellipsis">{run.branch}</span>}
+      <span className="lp-run-age">{active ? took : Number.isNaN(created) ? '' : shortAge(created)}</span>
+    </div>
+  )
+}
+
+export function JobRow({ job, attrs }: { job: WorkflowJob; attrs: RowAttrs }) {
+  const state = jobState(job.status, job.conclusion)
+  const took = duration(job.startedAt, job.completedAt)
+  const openLog = () => useStore.getState().setModal({ kind: 'jobLog', jobId: job.id })
+  return (
+    <div
+      {...attrs}
+      className="lp-row lp-job"
+      role="treeitem"
+      style={{ ...attrs.style, paddingLeft: 40 }}
+      title={`${job.name}: ${statusText(job.status, job.conclusion)}${took ? ` in ${took}` : ''}\nClick to read the log`}
+      onClick={openLog}
+      onContextMenu={(e) =>
+        showContextMenu(e, [
+          { label: 'Read log…', onClick: openLog },
+          !!job.url && { label: 'Open on GitHub', onClick: () => void window.app.openExternal(job.url) },
+          !!job.url && { label: 'Copy link', onClick: () => copyText(job.url, 'Link copied') }
+        ])
+      }
+    >
+      <CiIcon state={state} size={11} />
+      <span className="ellipsis lp-name">{job.name}</span>
+      <span className="lp-run-age">{took}</span>
+    </div>
   )
 }
 
@@ -279,59 +350,4 @@ function shortAge(ms: number, now = Date.now()): string {
   const h = Math.floor(m / 60)
   if (h < 24) return `${h}h`
   return `${Math.floor(h / 24)}d`
-}
-
-function RunJobs({ repo, run }: { repo: string; run: WorkflowRun }) {
-  const remote = useHosting((s) => s.info[repo]?.remote ?? null)
-  const [jobs, setJobs] = useState<WorkflowJob[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const load = useCallback(async () => {
-    try {
-      setJobs(await window.integrations.workflowJobs(repo, remote, run.id))
-      setError(null)
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }, [repo, remote, run.id])
-  // reload when the run changes (a job finished, a re-run started), and keep up while it runs
-  useEffect(() => void load(), [load, run.updatedAt, run.attempt])
-  const active = run.status !== 'completed' || !!jobs?.some((j) => j.status !== 'completed')
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => document.visibilityState !== 'hidden' && void load(), FAST_POLL_MS)
-    return () => clearInterval(id)
-  }, [active, load])
-
-  if (error) return <div className="lp-pr-msg error" style={{ paddingLeft: 40 }}>{error}</div>
-  if (!jobs) return <div className="lp-empty" style={{ paddingLeft: 40 }}>Loading jobs…</div>
-  if (jobs.length === 0) return <div className="lp-empty" style={{ paddingLeft: 40 }}>No jobs</div>
-  return (
-    <>
-      {jobs.map((job) => {
-        const state = jobState(job.status, job.conclusion)
-        const took = duration(job.startedAt, job.completedAt)
-        return (
-          <div
-            key={job.id}
-            className="lp-row lp-job"
-            role="treeitem"
-            style={{ paddingLeft: 40 }}
-            title={`${job.name}: ${statusText(job.status, job.conclusion)}${took ? ` in ${took}` : ''}\nClick to read the log`}
-            onClick={() => useStore.getState().setModal({ kind: 'jobLog', jobId: job.id })}
-            onContextMenu={(e) =>
-              showContextMenu(e, [
-                { label: 'Read log…', onClick: () => useStore.getState().setModal({ kind: 'jobLog', jobId: job.id }) },
-                !!job.url && { label: 'Open on GitHub', onClick: () => void window.app.openExternal(job.url) },
-                !!job.url && { label: 'Copy link', onClick: () => copyText(job.url, 'Link copied') }
-              ])
-            }
-          >
-            <CiIcon state={state} size={11} />
-            <span className="ellipsis lp-name">{job.name}</span>
-            <span className="lp-run-age">{took}</span>
-          </div>
-        )
-      })}
-    </>
-  )
 }

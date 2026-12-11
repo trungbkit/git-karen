@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { Ref, Stash, Submodule, Worktree } from '@shared/types'
 import { useStore, type RepoTab } from '../state/store'
 import { refreshCleanupHint, useCleanupHintCount, useCleanupHints } from '../state/cleanupHints'
+import { useHosting, usePullRequests, useRepoHosting } from '../state/hosting'
 import { Icon, type IconName } from '../ui/Icon'
-import { showContextMenu, type MenuItem } from '../ui/ContextMenu'
+import { contextMenuFromKeyboard, showContextMenu, type MenuItem } from '../ui/ContextMenu'
 import { prompt } from '../ui/dialogs'
+import { rowHeight } from '../ui/appearance'
 import {
   addRemote,
   checkoutRef,
@@ -18,19 +20,32 @@ import {
   stashChanges,
   stashMenuItems
 } from '../actions/refActions'
-import { changeCount, createWorktree, openWorktree, worktreeForBranch, worktreeLabel, worktreeMenuItems } from '../actions/worktreeActions'
+import { openIntegrationsSettings } from '../actions/hostingActions'
+import { changeCount, createWorktree, openWorktree, worktreeLabel, worktreeMenuItems } from '../actions/worktreeActions'
 import { basename, joinPath, relativeTime } from '../util/format'
-import { fuzzyMatch } from '../util/fuzzy'
-import { buildRefTree, filterRefItems, type RefTreeNode } from '../util/refTree'
+import { buildRefTree, filterRefItems } from '../util/refTree'
+import {
+  isTreeItem,
+  leftPanelRows,
+  nextItem,
+  parentIndex,
+  rowOffsets,
+  visibleRange,
+  type LeftPanelRow,
+  type MessageAction,
+  type PullRequestsInput,
+  type RowAttrs
+} from '../util/leftPanelRows'
 import { scrollToSha } from '../graph/nav'
 import { RefCard, useHoverCard } from '../graph/RefCard'
-import { PullRequestsSection } from './PullRequestList'
-import { ActionsSection } from './ActionsList'
-import { useRovingFocus } from '../ui/roving'
+import { PullRequestRow, PullRequestsHeaderButtons } from './PullRequestList'
+import { ActionsHeaderExtras, JobRow, RunRow, actionsHeaderMenu, useActionRuns } from './ActionsList'
 import '../styles/shell.css'
 import { SeasonalScene } from '../ui/seasonal'
 
-type SectionId = 'local' | 'remote' | 'tags' | 'stashes' | 'submodules' | 'worktrees'
+// The left panel: branches, remotes, pull requests, Actions runs, tags, stashes, submodules and worktrees. Everything
+// is flattened into one list of rows (`util/leftPanelRows.ts`) and only the rows in view are mounted, so a repository
+// with thousands of branches scrolls as smoothly as one with ten.
 
 /** Sections and folders collapsed until the user opens them */
 const DEFAULT_COLLAPSED: Record<string, boolean> = { tags: true }
@@ -79,14 +94,15 @@ function revealStash(repo: RepoTab, st: Stash) {
   scrollToSha(st.sha)
 }
 
+/** Rows mounted above and below the ones in view */
+const OVERSCAN = 10
+
 export function LeftPanel({ repo }: { repo: RepoTab }) {
   const [filter, setFilter] = useState('')
-  // one Tab stop for the whole tree; arrows move between rows, Right/Left open and close folders
-  const treeRef = useRef<HTMLDivElement>(null)
-  useRovingFocus(treeRef, { items: '.lp-section-header, .lp-row' })
   const s = useStore.getState()
   const branchSort = useStore((st) => st.prefs.branchSort)
   const allCollapsed = useStore((st) => st.prefs.collapsedGroups)
+  const ROW = useStore((st) => rowHeight(st.prefs.density))
   const cleanupCount = useCleanupHintCount(repo.path)
   const refreshed = repo.status !== null
   // the hint's first scan, once the repository's first refresh brought its branches
@@ -95,12 +111,11 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
   }, [repo.path, refreshed])
   const saved = allCollapsed[repo.path]
   const f = filter.trim()
-  const match = (text: string) => !f || fuzzyMatch(f, text) !== null
 
   // folder state is remembered per repo; filtering opens everything
   const collapsedState = (key: string) => saved?.[key] ?? DEFAULT_COLLAPSED[key] ?? false
   const toggle = (key: string) => void s.setPrefs({ collapsedGroups: { ...allCollapsed, [repo.path]: { ...saved, [key]: !collapsedState(key) } } })
-  const isCollapsed = (key: string) => (f ? false : collapsedState(key))
+  const isCollapsed = useCallback((key: string) => (f ? false : (saved?.[key] ?? DEFAULT_COLLAPSED[key] ?? false)), [f, saved])
 
   const locals = useMemo(() => repo.refs.filter((r) => r.type === 'local'), [repo.refs])
   const remotesRefs = useMemo(() => repo.refs.filter((r) => r.type === 'remote' && !r.name.endsWith('/HEAD')), [repo.refs])
@@ -115,33 +130,157 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
   const localTree = useMemo(() => buildRefTree(filterRefItems(locals.map((r) => ({ path: r.name, ref: r })), f), 'local', branchSort), [locals, f, branchSort])
   const remoteTrees = useMemo(
     () =>
-      new Map(
-        repo.remotes.map((rm) => {
-          const items = remotesRefs.filter((r) => (r.remote ?? r.name.split('/')[0]) === rm.name).map((r) => ({ path: remoteBranchName(r), ref: r }))
-          return [rm.name, buildRefTree(filterRefItems(items, f), `remote:${rm.name}`, branchSort)] as const
-        })
-      ),
+      repo.remotes.map((remote) => {
+        const items = remotesRefs.filter((r) => (r.remote ?? r.name.split('/')[0]) === remote.name).map((r) => ({ path: remoteBranchName(r), ref: r }))
+        return { remote, tree: buildRefTree(filterRefItems(items, f), `remote:${remote.name}`, branchSort) }
+      }),
     [repo.remotes, remotesRefs, f, branchSort]
   )
   const tagItems = useMemo(() => filterRefItems(tags.map((t) => ({ path: t.name, ref: t })), f), [tags, f])
   const headSha = repo.status?.headSha ?? null
 
-  const renderTree = (nodes: RefTreeNode[], depth: number): ReactNode =>
-    nodes.map((n) => {
-      if (n.ref) return <RefRow key={n.key} repo={repo} refItem={n.ref} label={n.label} match={n.match} depth={depth} />
-      const open = !isCollapsed(n.key)
-      return (
-        <div key={n.key}>
-          <div className="lp-row lp-folder" role="treeitem" aria-expanded={open} style={{ paddingLeft: 10 + depth * 14 }} onClick={() => toggle(n.key)}>
-            <Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} />
-            <Icon name="folder" size={13} />
-            <span className="ellipsis">{n.label}</span>
-            <span className="lp-count">{n.count}</span>
-          </div>
-          {open && renderTree(n.children, depth + 1)}
-        </div>
-      )
-    })
+  // pull requests and Actions runs, loaded while their section is open
+  const hosting = useRepoHosting(repo.path)
+  const prState = usePullRequests(repo.path, !isCollapsed('pullRequests'))
+  const pullRequests = useMemo<PullRequestsInput | undefined>(
+    () =>
+      hosting?.apiSupported
+        ? { kind: hosting.kind, label: hosting.label, path: hosting.path, connected: hosting.connected, list: prState?.list?.items ?? null, error: prState?.error ?? null }
+        : undefined,
+    [hosting, prState?.list, prState?.error]
+  )
+  const actions = useActionRuns(repo, isCollapsed('actions'), filter)
+
+  // message rows wrap: their height is measured once mounted
+  const [measured, setMeasured] = useState<ReadonlyMap<string, number>>(() => new Map())
+  const rows = useMemo(
+    () =>
+      leftPanelRows({
+        filter: f,
+        isCollapsed,
+        rowHeight: ROW,
+        locals: { tree: localTree, total: locals.length },
+        remotes: remoteTrees,
+        remoteTotal: remotesRefs.length,
+        tags: { items: tagItems, total: tags.length },
+        stashes: repo.stashes,
+        submodules: repo.submodules,
+        worktrees: repo.worktrees,
+        pullRequests,
+        actions: actions.input,
+        measured
+      }),
+    [f, isCollapsed, ROW, localTree, locals.length, remoteTrees, remotesRefs.length, tagItems, tags.length, repo.stashes, repo.submodules, repo.worktrees, pullRequests, actions.input, measured]
+  )
+  const offsets = useMemo(() => rowOffsets(rows), [rows])
+  const indexByKey = useMemo(() => new Map(rows.map((r, i) => [r.key, i])), [rows])
+
+  // looked up once for all rows instead of a scan per row
+  const hidden = useMemo(() => new Set(repo.hiddenRefs), [repo.hiddenRefs])
+  const soloed = useMemo(() => new Set(repo.soloRefs), [repo.soloRefs])
+  const worktreeOf = useMemo(() => {
+    const map = new Map<string, Worktree>()
+    for (const wt of repo.worktrees) if (wt.branch && wt.path !== repo.path && !map.has(wt.branch)) map.set(wt.branch, wt)
+    return map
+  }, [repo.worktrees, repo.path])
+
+  // the window of rows in view
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState({ top: 0, height: 0, width: 0 })
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const update = () => setView((v) => (v.top === el.scrollTop && v.height === el.clientHeight && v.width === el.clientWidth ? v : { top: el.scrollTop, height: el.clientHeight, width: el.clientWidth }))
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [])
+  const [first, last] = visibleRange(offsets, view.top, view.height, OVERSCAN)
+
+  // one Tab stop for the whole tree: the row focused last, else the selected one, else the first
+  const [focusKey, setFocusKey] = useState<string | null>(null)
+  const selection = repo.selection
+  const tabRow = useMemo(() => {
+    const focused = focusKey === null ? undefined : indexByKey.get(focusKey)
+    if (focused !== undefined && isTreeItem(rows[focused])) return focused
+    const selected = rows.findIndex((r) => isSelected(r, selection))
+    return selected >= 0 ? selected : rows.findIndex(isTreeItem)
+  }, [rows, indexByKey, focusKey, selection])
+
+  const rowElement = (key: string) => [...(listRef.current?.children ?? [])].find((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.key === key)
+  // a row focused from the keyboard that was not mounted yet: focus it once rendered
+  const pendingFocus = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const key = pendingFocus.current
+    if (key === null) return
+    pendingFocus.current = null
+    rowElement(key)?.focus({ preventScroll: true })
+  })
+  // measure the message rows mounted: when rows change, scroll into view, or rewrap at a new width
+  useLayoutEffect(() => {
+    let next: Map<string, number> | null = null
+    for (const el of listRef.current?.children ?? []) {
+      if (!(el instanceof HTMLElement) || el.dataset.measure === undefined) continue
+      const key = el.dataset.key!
+      const h = el.offsetHeight
+      if (h > 0 && measured.get(key) !== h) (next ??= new Map(measured)).set(key, h)
+    }
+    if (next) setMeasured(next)
+  }, [rows, first, last, view.width, measured])
+
+  const scrollToRow = (i: number) => {
+    const el = scrollRef.current
+    if (!el) return
+    if (offsets[i] < el.scrollTop) el.scrollTop = offsets[i]
+    else if (offsets[i + 1] > el.scrollTop + el.clientHeight) el.scrollTop = offsets[i + 1] - el.clientHeight
+  }
+  const focusRow = (i: number) => {
+    const row = rows[i]
+    if (!row) return
+    scrollToRow(i)
+    const el = rowElement(row.key)
+    if (el) el.focus({ preventScroll: true })
+    else pendingFocus.current = row.key
+    setFocusKey(row.key)
+  }
+
+  // arrows move between rows, Right/Left open and close sections and folders
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return
+    const el = e.target as HTMLElement
+    // keys on buttons inside a row belong to the buttons
+    const i = el.getAttribute('role') === 'treeitem' && el.dataset.key !== undefined ? indexByKey.get(el.dataset.key) : undefined
+    if (i === undefined) return
+    const row = rows[i]
+    const expanded = 'expanded' in row ? row.expanded : undefined
+    const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / ROW) - 1)
+    if (e.key === 'ArrowDown') focusRow(nextItem(rows, i, 1))
+    else if (e.key === 'ArrowUp') focusRow(nextItem(rows, i, -1))
+    else if (e.key === 'PageDown') focusRow(nextItem(rows, i, 1, page))
+    else if (e.key === 'PageUp') focusRow(nextItem(rows, i, -1, page))
+    else if (e.key === 'Home') focusRow(nextItem(rows, -1, 1))
+    else if (e.key === 'End') focusRow(nextItem(rows, rows.length, -1))
+    else if (e.key === 'Enter' || e.key === ' ') el.click()
+    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) contextMenuFromKeyboard(el)
+    else if (e.key === 'ArrowRight' && expanded === false) el.click()
+    else if (e.key === 'ArrowRight' && expanded === true) {
+      const j = nextItem(rows, i, 1)
+      if (j !== i && rows[j].level > row.level) focusRow(j)
+    } else if (e.key === 'ArrowLeft' && expanded === true) el.click()
+    else if (e.key === 'ArrowLeft' && parentIndex(rows, i) >= 0) focusRow(parentIndex(rows, i))
+    else return
+    e.preventDefault()
+  }
+  const onFocus = (e: FocusEvent<HTMLDivElement>) => {
+    const key = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"][data-key]')?.dataset.key
+    if (key !== undefined && key !== focusKey) setFocusKey(key)
+  }
 
   const run = s.run
 
@@ -157,10 +296,155 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
     if (res) await run('Adding submodule', (r) => window.git.submoduleAdd(r, res.url.trim(), res.path.trim()), { success: 'Submodule added' })
   }
 
-  const remoteNames = repo.remotes.map((r) => r.name)
-  const stashes = repo.stashes.filter((st) => match(st.message))
-  const submodules = repo.submodules.filter((sm) => match(sm.path))
-  const worktrees = repo.worktrees.filter((wt) => match(wt.path) || match(wt.branch ?? ''))
+  const section = (row: Extract<LeftPanelRow, { kind: 'section' }>, attrs: RowAttrs) => {
+    const common = { row, attrs, onToggle: toggle }
+    switch (row.section) {
+      case 'local':
+        return (
+          <SectionHeader
+            {...common}
+            title="Local"
+            icon="computer"
+            onAdd={() => void createBranchAt()}
+            addTitle="Create branch"
+            menu={[
+              { label: 'Create branch', onClick: () => void createBranchAt() },
+              { label: 'Clean up merged branches…', onClick: () => s.setModal({ kind: 'cleanupBranches' }) }
+            ]}
+            badge={
+              cleanupCount > 0 && (
+                <button
+                  className="lp-badge"
+                  title={`${cleanupCount} local branch${cleanupCount === 1 ? ' is' : 'es are'} merged or had their upstream deleted`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    s.setModal({ kind: 'cleanupBranches' })
+                  }}
+                >
+                  {cleanupCount} to clean up
+                </button>
+              )
+            }
+          />
+        )
+      case 'remote':
+        return <SectionHeader {...common} title="Remote" icon="remote" onAdd={() => void addRemote()} addTitle="Add remote" />
+      case 'pullRequests':
+        return (
+          <SectionHeader
+            {...common}
+            title={hosting?.kind === 'gitlab' ? 'Merge requests' : 'Pull requests'}
+            icon="pull-request"
+            buttons={<PullRequestsHeaderButtons repo={repo.path} connected={!!hosting?.connected} loading={!!prState?.loading} />}
+          />
+        )
+      case 'actions':
+        return (
+          <SectionHeader
+            {...common}
+            title="Actions"
+            icon="workflow"
+            menu={actionsHeaderMenu(actions, !!hosting?.connected, hosting?.webUrl ?? '')}
+            badge={<ActionsHeaderExtras repo={repo.path} actions={actions} connected={!!hosting?.connected} />}
+          />
+        )
+      case 'tags':
+        return <SectionHeader {...common} title="Tags" icon="tag" onAdd={headSha ? () => void createTagAt(headSha) : undefined} addTitle="Create tag at HEAD" />
+      case 'stashes':
+        return <SectionHeader {...common} title="Stashes" icon="stash" onAdd={() => void stashChanges()} addTitle="Stash changes" />
+      case 'submodules':
+        return <SectionHeader {...common} title="Submodules" icon="submodule" onAdd={() => void addSubmodule()} addTitle="Add submodule" />
+      case 'worktrees':
+        return <SectionHeader {...common} title="Worktrees" icon="worktree" onAdd={() => createWorktree()} addTitle="Create worktree" />
+    }
+  }
+
+  const messageButton = (action: MessageAction) => {
+    const [label, onClick] =
+      action === 'connectPrs'
+        ? [`Connect ${hosting?.label ?? 'account'}…`, openIntegrationsSettings]
+        : action === 'connectActions'
+          ? ['Connect GitHub…', openIntegrationsSettings]
+          : action === 'retryPrs'
+            ? ['Retry', () => void useHosting.getState().loadPrs(repo.path)]
+            : ['Retry', () => void useHosting.getState().loadRuns(repo.path, actions.branch)]
+    return (
+      <button className="btn small" onClick={onClick}>
+        {label}
+      </button>
+    )
+  }
+
+  const renderRow = (row: LeftPanelRow, i: number) => {
+    const attrs: RowAttrs = {
+      'data-key': row.key,
+      style: { position: 'absolute', top: offsets[i], left: 0, right: 0, height: row.kind === 'message' ? undefined : row.height }
+    }
+    if ('setSize' in row) {
+      attrs.tabIndex = i === tabRow ? 0 : -1
+      attrs['aria-level'] = row.level
+      attrs['aria-setsize'] = row.setSize
+      attrs['aria-posinset'] = row.posInSet
+    }
+    switch (row.kind) {
+      case 'section':
+        return <Fragment key={row.key}>{section(row, attrs)}</Fragment>
+      case 'folder':
+        return <FolderRow key={row.key} repo={repo} row={row} attrs={attrs} onToggle={toggle} />
+      case 'ref':
+        return (
+          <RefRow
+            key={row.key}
+            repo={repo}
+            refItem={row.ref}
+            label={row.label}
+            match={row.match}
+            indent={row.indent}
+            hidden={hidden.has(row.ref.fullName)}
+            soloed={soloed.has(row.ref.fullName)}
+            worktree={row.ref.type === 'local' ? worktreeOf.get(row.ref.name) : undefined}
+            attrs={attrs}
+          />
+        )
+      case 'stash':
+        return <StashRow key={row.key} repo={repo} st={row.stash} attrs={attrs} />
+      case 'submodule':
+        return <SubmoduleRow key={row.key} repo={repo} sm={row.submodule} attrs={attrs} />
+      case 'worktree':
+        return <WorktreeRow key={row.key} repo={repo} wt={row.worktree} attrs={attrs} />
+      case 'pr':
+        return <PullRequestRow key={row.key} repo={repo} pr={row.pr} attrs={attrs} />
+      case 'run':
+        return <RunRow key={row.key} repo={repo} run={row.run} open={row.expanded} onToggle={() => actions.toggleRun(row.run.id)} attrs={attrs} />
+      case 'job':
+        return <JobRow key={row.key} job={row.job} attrs={attrs} />
+      case 'more':
+        return (
+          <div key={row.key} {...attrs} className="lp-row lp-more" role="treeitem" style={{ ...attrs.style, paddingLeft: 24 }} onClick={actions.showMore}>
+            <span className="ellipsis">{row.label}</span>
+          </div>
+        )
+      case 'empty':
+        return (
+          <div key={row.key} {...attrs} className="lp-empty" style={{ ...attrs.style, paddingLeft: row.indent }}>
+            {row.text}
+          </div>
+        )
+      case 'message':
+        return (
+          <div key={row.key} {...attrs} data-measure="" className={`lp-pr-msg${row.error ? ' error' : ''}`} style={{ ...attrs.style, paddingLeft: row.indent }}>
+            <span>{row.text}</span>
+            {row.action && messageButton(row.action)}
+          </div>
+        )
+    }
+  }
+
+  // the rows in view, and the Tab stop wherever it is, so the tree keeps one
+  const mounted: number[] = []
+  if (tabRow >= 0 && tabRow < first) mounted.push(tabRow)
+  for (let i = first; i < last; i++) mounted.push(i)
+  if (tabRow >= last) mounted.push(tabRow)
 
   return (
     <div className="panel-left">
@@ -176,7 +460,7 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
             // Down moves from the filter into the tree
             if (e.key === 'ArrowDown') {
               e.preventDefault()
-              treeRef.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+              focusRow(tabRow)
             }
           }}
         />
@@ -194,106 +478,10 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
           <Icon name={branchSort === 'date' ? 'history' : 'sort'} size={12} />
         </button>
       </div>
-      <div className="lp-scroll" ref={treeRef} role="tree" aria-label="Branches, remotes, tags and stashes">
-        <Section id="local" title="Local" icon="computer" count={locals.length} collapsed={isCollapsed('local')} onToggle={toggle} onAdd={() => void createBranchAt()} addTitle="Create branch"
-          menu={[
-            { label: 'Create branch', onClick: () => void createBranchAt() },
-            { label: 'Clean up merged branches…', onClick: () => s.setModal({ kind: 'cleanupBranches' }) }
-          ]}
-          badge={
-            cleanupCount > 0 && (
-              <button
-                className="lp-badge"
-                title={`${cleanupCount} local branch${cleanupCount === 1 ? ' is' : 'es are'} merged or had their upstream deleted`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  s.setModal({ kind: 'cleanupBranches' })
-                }}
-              >
-                {cleanupCount} to clean up
-              </button>
-            )
-          }
-        >
-          {renderTree(localTree, 0)}
-          {locals.length === 0 && <Empty>No local branches</Empty>}
-        </Section>
-
-        <Section id="remote" title="Remote" icon="remote" count={remotesRefs.length} collapsed={isCollapsed('remote')} onToggle={toggle} onAdd={() => void addRemote()} addTitle="Add remote">
-          {repo.remotes.map((rm) => {
-            const key = `remote:${rm.name}`
-            const tree = remoteTrees.get(rm.name) ?? []
-            const count = tree.reduce((n, t) => n + t.count, 0)
-            const open = !isCollapsed(key)
-            return (
-              <div key={rm.name}>
-                <div
-                  className="lp-row lp-folder"
-                  role="treeitem"
-                  aria-expanded={open}
-                  style={{ paddingLeft: 10 }}
-                  title={rm.fetchUrl}
-                  onClick={() => toggle(key)}
-                  onContextMenu={(e) => showContextMenu(e, remoteMenuItems(repo, rm))}
-                >
-                  <Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} />
-                  <Icon name={rm.fetchUrl.includes('github') ? 'github' : 'remote'} size={13} />
-                  <span className="ellipsis">{rm.name}</span>
-                  <span className="lp-count">{count}</span>
-                </div>
-                {open && renderTree(tree, 1)}
-              </div>
-            )
-          })}
-          {remoteNames.length === 0 && <Empty>No remotes — click + to add one</Empty>}
-        </Section>
-
-        <PullRequestsSection repo={repo} filter={filter} isCollapsed={isCollapsed} onToggle={toggle} />
-
-        <ActionsSection repo={repo} filter={filter} isCollapsed={isCollapsed} onToggle={toggle} />
-
-        <Section id="tags" title="Tags" icon="tag" count={tags.length} collapsed={isCollapsed('tags')} onToggle={toggle} onAdd={headSha ? () => void createTagAt(headSha) : undefined} addTitle="Create tag at HEAD">
-          {tagItems.map((t) => (
-            <RefRow key={t.ref.fullName} repo={repo} refItem={t.ref} label={t.ref.name} match={t.match} depth={0} />
-          ))}
-          {tags.length === 0 && <Empty>No tags</Empty>}
-        </Section>
-
-        <Section id="stashes" title="Stashes" icon="stash" count={repo.stashes.length} collapsed={isCollapsed('stashes')} onToggle={toggle} onAdd={() => void stashChanges()} addTitle="Stash changes">
-          {stashes.map((st) => {
-            const selected = repo.selection?.kind === 'stash' && repo.selection.index === st.index
-            return (
-              <div
-                key={st.sha}
-                role="treeitem"
-                aria-selected={selected}
-                className={`lp-row ${selected ? 'selected' : ''}`}
-                style={{ paddingLeft: 24 }}
-                title={`${st.ref} · ${relativeTime(st.date)}`}
-                onClick={() => revealStash(repo, st)}
-                onContextMenu={(e) => showContextMenu(e, stashMenuItems(repo, st))}
-              >
-                <Icon name="stash" size={13} />
-                <span className="ellipsis">{st.message}</span>
-              </div>
-            )
-          })}
-          {repo.stashes.length === 0 && <Empty>No stashes</Empty>}
-        </Section>
-
-        <Section id="submodules" title="Submodules" icon="submodule" count={repo.submodules.length} collapsed={isCollapsed('submodules')} onToggle={toggle} onAdd={() => void addSubmodule()} addTitle="Add submodule">
-          {submodules.map((sm) => (
-            <SubmoduleRow key={sm.path} repo={repo} sm={sm} />
-          ))}
-          {repo.submodules.length === 0 && <Empty>No submodules</Empty>}
-        </Section>
-
-        <Section id="worktrees" title="Worktrees" icon="worktree" count={repo.worktrees.length} collapsed={isCollapsed('worktrees')} onToggle={toggle} onAdd={() => createWorktree()} addTitle="Create worktree">
-          {worktrees.map((wt) => (
-            <WorktreeRow key={wt.path} repo={repo} wt={wt} />
-          ))}
-          {repo.worktrees.length === 0 && <Empty>No worktrees</Empty>}
-        </Section>
+      <div className="lp-scroll" ref={scrollRef} role="tree" aria-label="Branches, remotes, tags and stashes" onKeyDown={onKeyDown} onFocus={onFocus}>
+        <div className="lp-rows" ref={listRef} role="presentation" style={{ height: offsets[rows.length] }}>
+          {mounted.map((i) => renderRow(rows[i], i))}
+        </div>
       </div>
       <SeasonalScene />
       <div className="lp-footer">
@@ -308,56 +496,82 @@ export function LeftPanel({ repo }: { repo: RepoTab }) {
   )
 }
 
-function Section(props: {
-  id: SectionId
+/** Whether a row shows the current selection (where Tab lands when no row was focused yet). */
+function isSelected(row: LeftPanelRow, selection: RepoTab['selection']): boolean {
+  if (!selection) return false
+  if (row.kind === 'ref') return selection.kind === 'commit' && selection.shas.length === 1 && selection.shas[0] === row.ref.sha
+  if (row.kind === 'stash') return selection.kind === 'stash' && selection.index === row.stash.index
+  if (row.kind === 'worktree') return selection.kind === 'worktree' && selection.path === row.worktree.path
+  return false
+}
+
+function SectionHeader(props: {
+  row: Extract<LeftPanelRow, { kind: 'section' }>
+  attrs: RowAttrs
   title: string
   icon: IconName
-  count: number
-  collapsed: boolean
-  onToggle(id: string): void
+  onToggle(key: string): void
   onAdd?: () => void
   addTitle?: string
   /** Context menu of the section header */
   menu?: MenuItem[]
   /** Shown after the title, e.g. a hint button */
   badge?: ReactNode
-  children: ReactNode
+  /** Buttons in place of the add button */
+  buttons?: ReactNode
 }) {
+  const { row } = props
   return (
-    <div className="lp-section">
-      <div
-        className="lp-section-header"
-        role="treeitem"
-        aria-expanded={!props.collapsed}
-        onClick={() => props.onToggle(props.id)}
-        onContextMenu={props.menu ? (e) => showContextMenu(e, props.menu!) : undefined}
-      >
-        <Icon name={props.collapsed ? 'chevron-right' : 'chevron-down'} size={11} />
-        <Icon name={props.icon} size={13} />
-        <span className="lp-section-title">{props.title}</span>
-        {props.badge}
-        <span className="lp-count">{props.count}</span>
-        {props.onAdd && (
-          <button
-            className="icon-btn lp-add"
-            title={props.addTitle}
-            aria-label={props.addTitle}
-            onClick={(e) => {
-              e.stopPropagation()
-              props.onAdd!()
-            }}
-          >
-            <Icon name="plus" size={12} />
-          </button>
-        )}
-      </div>
-      {!props.collapsed && <div className="lp-section-body">{props.children}</div>}
+    <div
+      {...props.attrs}
+      className="lp-section-header"
+      role="treeitem"
+      aria-expanded={row.expanded}
+      onClick={() => props.onToggle(row.key)}
+      onContextMenu={props.menu ? (e) => showContextMenu(e, props.menu!) : undefined}
+    >
+      <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} size={11} />
+      <Icon name={props.icon} size={13} />
+      <span className="lp-section-title">{props.title}</span>
+      {props.badge}
+      {row.count !== null && <span className="lp-count">{row.count}</span>}
+      {props.buttons}
+      {props.onAdd && (
+        <button
+          className="icon-btn lp-add"
+          title={props.addTitle}
+          aria-label={props.addTitle}
+          onClick={(e) => {
+            e.stopPropagation()
+            props.onAdd!()
+          }}
+        >
+          <Icon name="plus" size={12} />
+        </button>
+      )}
     </div>
   )
 }
 
-function Empty({ children }: { children: ReactNode }) {
-  return <div className="lp-empty">{children}</div>
+function FolderRow({ repo, row, attrs, onToggle }: { repo: RepoTab; row: Extract<LeftPanelRow, { kind: 'folder' }>; attrs: RowAttrs; onToggle(key: string): void }) {
+  const remote = row.remote
+  return (
+    <div
+      {...attrs}
+      className="lp-row lp-folder"
+      role="treeitem"
+      aria-expanded={row.expanded}
+      style={{ ...attrs.style, paddingLeft: row.indent }}
+      title={remote?.fetchUrl}
+      onClick={() => onToggle(row.key)}
+      onContextMenu={remote ? (e) => showContextMenu(e, remoteMenuItems(repo, remote)) : undefined}
+    >
+      <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} size={11} />
+      {row.variant === 'remote' ? <Icon name={remote?.fetchUrl.includes('github') ? 'github' : 'remote'} size={13} /> : row.variant === 'refs' && <Icon name="folder" size={13} />}
+      <span className="ellipsis">{row.label}</span>
+      <span className="lp-count">{row.count}</span>
+    </div>
+  )
 }
 
 /** A label with the characters a filter matched in bold. */
@@ -376,21 +590,32 @@ function Matched({ text, match }: { text: string; match?: number[] }) {
   return <>{parts}</>
 }
 
-function RefRow({ repo, refItem: ref, label, match, depth }: { repo: RepoTab; refItem: Ref; label: string; match?: number[]; depth: number }) {
+function RefRow(props: {
+  repo: RepoTab
+  refItem: Ref
+  label: string
+  match?: number[]
+  indent: number
+  hidden: boolean
+  soloed: boolean
+  /** Another worktree that has the branch checked out */
+  worktree?: Worktree
+  attrs: RowAttrs
+}) {
+  const { repo, refItem: ref, label, hidden, soloed, worktree, attrs } = props
   const s = useStore.getState()
   const card = useHoverCard()
-  const hidden = repo.hiddenRefs.includes(ref.fullName)
-  const soloed = repo.soloRefs.includes(ref.fullName)
   const selected = repo.selection?.kind === 'commit' && repo.selection.shas.length === 1 && repo.selection.shas[0] === ref.sha
   const icon: IconName = ref.type === 'tag' ? 'tag' : ref.type === 'remote' ? 'remote' : 'branch'
   const onContext = (e: MouseEvent) => showContextMenu(e, refMenuItems(repo, ref))
   return (
     <div
+      {...attrs}
       role="treeitem"
       aria-selected={selected}
       aria-label={`${ref.isHead ? 'Current branch ' : ''}${label}${ref.ahead ? `, ${ref.ahead} ahead` : ''}${ref.behind ? `, ${ref.behind} behind` : ''}`}
       className={`lp-row ${ref.isHead ? 'head' : ''} ${selected ? 'selected' : ''} ${hidden ? 'hidden-ref' : ''}`}
-      style={{ paddingLeft: 24 + depth * 14 }}
+      style={{ ...attrs.style, paddingLeft: props.indent }}
       onClick={() => void revealRef(repo, ref)}
       onDoubleClick={() => void checkoutRef(repo, ref)}
       onContextMenu={onContext}
@@ -399,15 +624,15 @@ function RefRow({ repo, refItem: ref, label, match, depth }: { repo: RepoTab; re
     >
       {ref.isHead ? (
         <Icon name="check" size={13} className="lp-head-icon" />
-      ) : ref.type === 'local' && worktreeForBranch(repo, ref.name) ? (
-        <span title={`Checked out in worktree ${worktreeForBranch(repo, ref.name)!.path}`}>
+      ) : worktree ? (
+        <span title={`Checked out in worktree ${worktree.path}`}>
           <Icon name="worktree" size={13} />
         </span>
       ) : (
         <Icon name={icon} size={13} />
       )}
       <span className="ellipsis lp-name">
-        <Matched text={label} match={match} />
+        <Matched text={label} match={props.match} />
       </span>
       {(ref.ahead ?? 0) > 0 && <span className="lp-badge">↑{ref.ahead}</span>}
       {(ref.behind ?? 0) > 0 && <span className="lp-badge">↓{ref.behind}</span>}
@@ -442,6 +667,25 @@ function RefRow({ repo, refItem: ref, label, match, depth }: { repo: RepoTab; re
   )
 }
 
+function StashRow({ repo, st, attrs }: { repo: RepoTab; st: Stash; attrs: RowAttrs }) {
+  const selected = repo.selection?.kind === 'stash' && repo.selection.index === st.index
+  return (
+    <div
+      {...attrs}
+      role="treeitem"
+      aria-selected={selected}
+      className={`lp-row ${selected ? 'selected' : ''}`}
+      style={{ ...attrs.style, paddingLeft: 24 }}
+      title={`${st.ref} · ${relativeTime(st.date)}`}
+      onClick={() => revealStash(repo, st)}
+      onContextMenu={(e) => showContextMenu(e, stashMenuItems(repo, st))}
+    >
+      <Icon name="stash" size={13} />
+      <span className="ellipsis">{st.message}</span>
+    </div>
+  )
+}
+
 const SUBMODULE_STATE: Record<Submodule['state'], { label: string; cls: string }> = {
   clean: { label: 'in sync', cls: 'ok' },
   uninitialized: { label: 'not initialized', cls: 'warn' },
@@ -449,16 +693,17 @@ const SUBMODULE_STATE: Record<Submodule['state'], { label: string; cls: string }
   conflict: { label: 'conflict', cls: 'danger' }
 }
 
-function SubmoduleRow({ repo, sm }: { repo: RepoTab; sm: Submodule }) {
+function SubmoduleRow({ repo, sm, attrs }: { repo: RepoTab; sm: Submodule; attrs: RowAttrs }) {
   const s = useStore.getState()
   const fullPath = joinPath(repo.path, sm.path)
   const state = SUBMODULE_STATE[sm.state]
   const open = () => void s.openRepo(fullPath).catch(() => undefined)
   return (
     <div
+      {...attrs}
       className="lp-row"
       role="treeitem"
-      style={{ paddingLeft: 24 }}
+      style={{ ...attrs.style, paddingLeft: 24 }}
       title={`${sm.path}\n${sm.url}`}
       onDoubleClick={open}
       onContextMenu={(e) =>
@@ -478,7 +723,7 @@ function SubmoduleRow({ repo, sm }: { repo: RepoTab; sm: Submodule }) {
   )
 }
 
-function WorktreeRow({ repo, wt }: { repo: RepoTab; wt: Worktree }) {
+function WorktreeRow({ repo, wt, attrs }: { repo: RepoTab; wt: Worktree; attrs: RowAttrs }) {
   const s = useStore.getState()
   const showWips = useStore((st) => st.prefs.showWorktreeWips)
   const isCurrent = wt.path === repo.path
@@ -499,10 +744,11 @@ function WorktreeRow({ repo, wt }: { repo: RepoTab; wt: Worktree }) {
   const c = wt.changes
   return (
     <div
+      {...attrs}
       role="treeitem"
       aria-selected={selected}
       className={`lp-row lp-wt ${isCurrent ? 'head' : ''} ${selected ? 'selected' : ''} ${wt.prunable ? 'prunable' : ''}`}
-      style={{ paddingLeft: 10 }}
+      style={{ ...attrs.style, paddingLeft: 10 }}
       title={`Working directory: ${wt.path}${wt.locked ? `\nLocked${wt.lockReason ? `: ${wt.lockReason}` : ''}` : ''}${wt.prunable ? '\nPrunable: the folder is missing' : ''}`}
       onClick={select}
       onDoubleClick={() => !isCurrent && !wt.prunable && openWorktree(wt.path)}
