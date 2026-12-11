@@ -4,9 +4,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::args::rev_arg;
 use super::exec::{git, Opts};
 use super::parse::*;
-use super::args::rev_arg;
 use super::service::{match_remote, GitService, Res};
 use crate::types::*;
 
@@ -95,16 +95,7 @@ impl GitService {
         if !self.verify(repo, &format!("{base}^{{commit}}")).await? {
             return Err(format!("Unknown branch: {base}"));
         }
-        let fmt = [
-            "%(refname)",
-            "%(objectname)",
-            "%(upstream)",
-            "%(upstream:track)",
-            "%(committerdate:unix)",
-            "%(authorname)",
-            "%(contents:subject)",
-        ]
-        .join(US);
+        let fmt = ["%(refname)", "%(objectname)", "%(upstream)", "%(upstream:track)", "%(committerdate:unix)", "%(authorname)", "%(contents:subject)"].join(US);
         let merged_arg = format!("--merged={base}");
         let (heads, merged, worktrees, gitflow, remotes) = tokio::try_join!(
             self.out(repo, vec!["for-each-ref".into(), format!("--format={fmt}{RS}"), "refs/heads".into()]),
@@ -114,8 +105,7 @@ impl GitService {
             self.out(repo, a(&["remote"]))
         )?;
         let merged: HashSet<&str> = merged.lines().collect();
-        let checked_out: HashMap<String, String> =
-            parse_worktrees(&worktrees).into_iter().filter_map(|w| Some((w.branch?, w.path))).collect();
+        let checked_out: HashMap<String, String> = parse_worktrees(&worktrees).into_iter().filter_map(|w| Some((w.branch?, w.path))).collect();
         let remotes: Vec<String> = remotes.lines().filter(|r| !r.is_empty()).map(String::from).collect();
 
         let mut protected: HashSet<String> = PROTECTED.iter().map(|s| s.to_string()).collect();

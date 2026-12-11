@@ -60,21 +60,13 @@ impl AppStateStore {
 
     fn load(file: &Path) -> AppState {
         let raw: Value = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let strings = |v: &Value| -> Vec<String> {
-            v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
-        };
+        let strings = |v: &Value| -> Vec<String> { v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
         AppState {
-            recent: raw["recent"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|r| serde_json::from_value(r.clone()).ok()).collect())
-                .unwrap_or_default(),
+            recent: raw["recent"].as_array().map(|a| a.iter().filter_map(|r| serde_json::from_value(r.clone()).ok()).collect()).unwrap_or_default(),
             open_tabs: strings(&raw["openTabs"]),
             active_tab: raw["activeTab"].as_str().map(String::from),
             preferences: raw["preferences"].as_object().cloned().unwrap_or_default(),
-            workspaces: raw["workspaces"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|w| serde_json::from_value(w.clone()).ok()).collect())
-                .unwrap_or_default(),
+            workspaces: raw["workspaces"].as_array().map(|a| a.iter().filter_map(|w| serde_json::from_value(w.clone()).ok()).collect()).unwrap_or_default(),
             window_background: raw["windowBackground"].as_str().map(String::from),
         }
     }
@@ -84,8 +76,7 @@ impl AppStateStore {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let tmp = self.file.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&self.state).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, serde_json::to_string_pretty(&self.state).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &self.file).map_err(|e| e.to_string())
     }
 
@@ -123,9 +114,7 @@ impl AppStateStore {
     pub fn add_recent(&mut self, path: &str) -> Result<Vec<RecentRepo>, String> {
         let favorite = self.state.recent.iter().find(|r| r.path == path).and_then(|r| r.favorite);
         let entry = RecentRepo { path: path.into(), name: basename(path), last_opened: now_ms(), favorite };
-        let mut all: Vec<RecentRepo> = std::iter::once(entry)
-            .chain(self.state.recent.iter().filter(|r| r.path != path).cloned())
-            .collect();
+        let mut all: Vec<RecentRepo> = std::iter::once(entry).chain(self.state.recent.iter().filter(|r| r.path != path).cloned()).collect();
         all.sort_by(|a, b| b.last_opened.cmp(&a.last_opened));
         // favorites are never evicted
         let mut kept = 0;
@@ -144,12 +133,7 @@ impl AppStateStore {
     pub fn toggle_favorite(&mut self, path: &str) -> Result<Vec<RecentRepo>, String> {
         match self.state.recent.iter_mut().find(|r| r.path == path) {
             Some(r) => r.favorite = Some(r.favorite != Some(true)),
-            None => self.state.recent.push(RecentRepo {
-                path: path.into(),
-                name: basename(path),
-                last_opened: now_ms(),
-                favorite: Some(true),
-            }),
+            None => self.state.recent.push(RecentRepo { path: path.into(), name: basename(path), last_opened: now_ms(), favorite: Some(true) }),
         }
         self.save()?;
         Ok(self.state.recent.clone())
@@ -243,11 +227,7 @@ fn discover_repos_bounded(dirs: &[String], home: Option<&Path>, max_dirs: usize,
             let path = std::fs::canonicalize(&dir).unwrap_or(dir.clone());
             let key = path.to_string_lossy().into_owned();
             if seen.insert(key.clone()) {
-                let modified = [dot_git.join("index"), dot_git.join("HEAD"), dot_git.clone()]
-                    .iter()
-                    .filter_map(|p| mtime_ms(p))
-                    .max()
-                    .unwrap_or(0);
+                let modified = [dot_git.join("index"), dot_git.join("HEAD"), dot_git.clone()].iter().filter_map(|p| mtime_ms(p)).max().unwrap_or(0);
                 found.push(DiscoveredRepo { name: basename(&key), path: key, modified });
             }
             continue;
@@ -345,8 +325,7 @@ mod tests {
         s.set_preferences(json!({ "theme": "light" }).as_object().unwrap().clone()).unwrap();
 
         let reloaded = AppStateStore::new(file).get();
-        let recent: Vec<_> =
-            reloaded.recent.iter().map(|r| (r.path.as_str(), r.name.as_str(), r.favorite == Some(true))).collect();
+        let recent: Vec<_> = reloaded.recent.iter().map(|r| (r.path.as_str(), r.name.as_str(), r.favorite == Some(true))).collect();
         assert_eq!(recent, [("/b", "b", false), ("/a", "a", true)]);
         assert_eq!(reloaded.open_tabs, ["/a", "/b"]);
         assert_eq!(reloaded.active_tab.as_deref(), Some("/b"));

@@ -3,8 +3,8 @@
 mod agent_usage;
 mod ai;
 mod app_state;
-pub mod askpass;
 mod appearance;
+pub mod askpass;
 mod editor;
 mod git;
 mod integrations;
@@ -81,13 +81,7 @@ async fn git_call(backend: State<'_, Backend>, method: String, args: Vec<Value>)
 }
 
 #[tauri::command]
-async fn app_call(
-    app: AppHandle,
-    window: WebviewWindow,
-    backend: State<'_, Backend>,
-    method: String,
-    args: Vec<Value>,
-) -> Result<Value, String> {
+async fn app_call(app: AppHandle, window: WebviewWindow, backend: State<'_, Backend>, method: String, args: Vec<Value>) -> Result<Value, String> {
     let a = Args(args);
     let store = || backend.store.lock().unwrap();
     match method.as_str() {
@@ -102,9 +96,7 @@ async fn app_call(
         "discoverRepos" => {
             let dirs: Vec<String> = a.get(0)?;
             let home = app.path().home_dir().ok();
-            let found = tokio::task::spawn_blocking(move || app_state::discover_repos(&dirs, home.as_deref()))
-                .await
-                .map_err(|e| e.to_string())?;
+            let found = tokio::task::spawn_blocking(move || app_state::discover_repos(&dirs, home.as_deref())).await.map_err(|e| e.to_string())?;
             to_value(found)
         }
         "agentUsage" => {
@@ -269,13 +261,7 @@ async fn term_write(webview: tauri::Webview, backend: State<'_, Backend>, id: St
 }
 
 #[tauri::command]
-async fn term_resize(
-    webview: tauri::Webview,
-    backend: State<'_, Backend>,
-    id: String,
-    cols: f64,
-    rows: f64,
-) -> Result<(), String> {
+async fn term_resize(webview: tauri::Webview, backend: State<'_, Backend>, id: String, cols: f64, rows: f64) -> Result<(), String> {
     backend.ptys.resize(webview.label(), &id, dim(cols), dim(rows));
     Ok(())
 }
@@ -321,18 +307,14 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 }
                 return false;
             }
-            let internal = url.scheme() == "tauri"
-                || url.host_str() == Some("tauri.localhost")
-                || (cfg!(debug_assertions) && Some(url.origin()) == dev_origin);
+            let internal = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && Some(url.origin()) == dev_origin);
             if !internal && matches!(url.scheme(), "http" | "https") {
                 let _ = handle.opener().open_url(url.as_str(), None::<&str>);
             }
             internal
         });
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true);
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     let window = builder.build()?;
     #[cfg(target_os = "macos")]
     traffic_lights::install(&window);
@@ -396,8 +378,7 @@ pub fn run() {
     let mut builder = tauri::Builder::default().manage(launch::Pending::default());
     // registered first so a second instance exits before it builds anything. An isolated profile (KAREN_USER_DATA) is
     // meant to run next to the normal app, and so is a dev build (`tauri dev`), unless KC_SINGLE_INSTANCE is set.
-    let single = std::env::var_os("KAREN_USER_DATA").is_none()
-        && (!cfg!(debug_assertions) || std::env::var_os("KC_SINGLE_INSTANCE").is_some());
+    let single = std::env::var_os("KAREN_USER_DATA").is_none() && (!cfg!(debug_assertions) || std::env::var_os("KC_SINGLE_INSTANCE").is_some());
     if single {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             launch::deliver(app, launch::requests_from_args(&args, Path::new(&cwd)), create_window)
@@ -438,9 +419,7 @@ pub fn run() {
             // on macOS the OS hands links (and files opened from Finder or the Dock) to the running app;
             // Windows and Linux start a second instance with the link as its argument instead
             let opener = handle.clone();
-            app.deep_link().on_open_url(move |e| {
-                launch::deliver(&opener, e.urls().iter().filter_map(launch::request_from_url).collect(), create_window)
-            });
+            app.deep_link().on_open_url(move |e| launch::deliver(&opener, e.urls().iter().filter_map(launch::request_from_url).collect(), create_window));
             // installers register the scheme; this covers unpackaged builds (AppImage, a copied .exe)
             #[cfg(any(windows, target_os = "linux"))]
             if !cfg!(debug_assertions) {
@@ -471,7 +450,17 @@ pub fn run() {
                 window.app_handle().state::<Backend>().ptys.kill_owner(window.label());
             }
         })
-        .invoke_handler(tauri::generate_handler![git_call, app_call, ai_call, ai_stream, integrations::integrations_call, term_create, term_write, term_resize, term_kill])
+        .invoke_handler(tauri::generate_handler![
+            git_call,
+            app_call,
+            ai_call,
+            ai_stream,
+            integrations::integrations_call,
+            term_create,
+            term_write,
+            term_resize,
+            term_kill
+        ])
         .build(tauri::generate_context!())
         .expect("error while building Karen");
 

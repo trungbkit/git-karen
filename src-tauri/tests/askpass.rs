@@ -85,14 +85,7 @@ async fn ssh_asks_for_a_key_passphrase_in_the_app() {
         return;
     }
     // ssh-keygen reads passphrases the way ssh does: through SSH_ASKPASS when SSH_ASKPASS_REQUIRE=force
-    let out = tokio::process::Command::new("ssh-keygen")
-        .args(["-y", "-f"])
-        .arg(&key)
-        .envs(session.env())
-        .stdin(Stdio::null())
-        .output()
-        .await
-        .unwrap();
+    let out = tokio::process::Command::new("ssh-keygen").args(["-y", "-f"]).arg(&key).envs(session.env()).stdin(Stdio::null()).output().await.unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stdout).starts_with("ssh-ed25519 "));
     assert!(seen.recv().await.unwrap().contains("passphrase"));

@@ -128,8 +128,11 @@ fn include_paths(pattern: &str, home: &Path, ssh_dir: &Path) -> Vec<PathBuf> {
     }
     let Some(dir) = path.parent() else { return vec![] };
     let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
-    let mut files: Vec<PathBuf> =
-        entries.flatten().filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()) && glob_match(&name, &e.file_name().to_string_lossy())).map(|e| e.path()).collect();
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()) && glob_match(&name, &e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .collect();
     files.sort();
     files
 }

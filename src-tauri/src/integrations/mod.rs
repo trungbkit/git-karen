@@ -325,7 +325,9 @@ fn message_of(v: &Value) -> Option<String> {
         // GitLab validation errors: {"message": {"title": ["can't be blank"]}}
         Value::Object(m) if !m.is_empty() => Some(
             m.iter()
-                .map(|(k, v)| format!("{k} {}", v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| v.to_string())))
+                .map(|(k, v)| {
+                    format!("{k} {}", v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| v.to_string()))
+                })
                 .collect::<Vec<_>>()
                 .join("; "),
         ),
@@ -451,9 +453,13 @@ async fn checkout_pr(repo: &str, remote: &str, kind: Kind, number: u64, head_bra
         git_write(repo, &["fetch", "--no-tags", remote, &src]).await?;
         git_write(repo, &["merge", "--ff-only", "-q", "FETCH_HEAD"]).await?;
     } else {
-        git_write(repo, &["fetch", "--no-tags", remote, &format!("{src}:refs/heads/{local}")])
-            .await
-            .map_err(|e| if e.contains("non-fast-forward") || e.contains("rejected") { format!("{local} has commits the pull request doesn't; rename or delete it first.\n{e}") } else { e })?;
+        git_write(repo, &["fetch", "--no-tags", remote, &format!("{src}:refs/heads/{local}")]).await.map_err(|e| {
+            if e.contains("non-fast-forward") || e.contains("rejected") {
+                format!("{local} has commits the pull request doesn't; rename or delete it first.\n{e}")
+            } else {
+                e
+            }
+        })?;
         git_write(repo, &["checkout", "-q", &local]).await?;
     }
     Ok(local)
@@ -753,7 +759,8 @@ impl Integrations {
         };
         safe_name(&remote, "remote name")?;
         let url = git_out(repo, &["remote", "get-url", &remote]).await?;
-        let r = remote::resolve(&url, &self.hosts()).ok_or_else(|| format!("{remote} is not on a recognized hosting provider. Self-hosted? Add the host in Preferences > Integrations."))?;
+        let r = remote::resolve(&url, &self.hosts())
+            .ok_or_else(|| format!("{remote} is not on a recognized hosting provider. Self-hosted? Add the host in Preferences > Integrations."))?;
         Ok((remote, r))
     }
 
@@ -854,7 +861,13 @@ impl Integrations {
         github_pr::review(&self.api(&r.provider).await?, &r, number, &input).await
     }
 
-    pub async fn merge_pull_request(&self, repo: &str, remote: Option<String>, number: u64, input: github_pr::MergeInput) -> Result<github_pr::MergeResult, String> {
+    pub async fn merge_pull_request(
+        &self,
+        repo: &str,
+        remote: Option<String>,
+        number: u64,
+        input: github_pr::MergeInput,
+    ) -> Result<github_pr::MergeResult, String> {
         let r = self.github_repo(repo, remote, "Merging").await?;
         github_pr::merge(&self.api(&r.provider).await?, &r, number, &input).await
     }
@@ -864,7 +877,13 @@ impl Integrations {
         github_pr::job_log(&self.api(&r.provider).await?, &r, job_id).await
     }
 
-    pub async fn workflow_runs(&self, repo: &str, remote: Option<String>, branch: Option<String>, limit: u32) -> Result<Vec<github_actions::WorkflowRun>, String> {
+    pub async fn workflow_runs(
+        &self,
+        repo: &str,
+        remote: Option<String>,
+        branch: Option<String>,
+        limit: u32,
+    ) -> Result<Vec<github_actions::WorkflowRun>, String> {
         let r = self.github_repo(repo, remote, "Listing Actions runs").await?;
         github_actions::runs(&self.api(&r.provider).await?, &r, branch.as_deref(), limit).await
     }
@@ -893,7 +912,15 @@ impl Integrations {
     }
 
     /// Fetch a PR's base and head (nothing is checked out) and return the head commit, for reviewing it locally.
-    pub async fn fetch_pull_request(&self, repo: &str, remote: Option<String>, number: u64, head_branch: String, same_repo: bool, base_branch: String) -> Result<String, String> {
+    pub async fn fetch_pull_request(
+        &self,
+        repo: &str,
+        remote: Option<String>,
+        number: u64,
+        head_branch: String,
+        same_repo: bool,
+        base_branch: String,
+    ) -> Result<String, String> {
         let (remote, r) = self.repo_ref(repo, remote).await?;
         fetch_pr(repo, &remote, r.provider.kind, number, &head_branch, same_repo, &base_branch).await
     }
@@ -902,7 +929,14 @@ impl Integrations {
     /// refetched when older than `max_age_secs` (at least 15s), commits without checks every 10 minutes. `hot` shas
     /// (just pushed, or with runs that just changed) are refetched like pending ones whatever their cached state, and
     /// go first. Polling is best effort: no token, unsupported providers, rate limits and errors return what is cached.
-    pub async fn ci_statuses(&self, repo: &str, remote: Option<String>, shas: Vec<String>, max_age_secs: u64, hot: Vec<String>) -> Result<HashMap<String, CiStatus>, String> {
+    pub async fn ci_statuses(
+        &self,
+        repo: &str,
+        remote: Option<String>,
+        shas: Vec<String>,
+        max_age_secs: u64,
+        hot: Vec<String>,
+    ) -> Result<HashMap<String, CiStatus>, String> {
         let Ok((_, r)) = self.repo_ref(repo, remote).await else { return Ok(HashMap::new()) };
         let key = format!("{}|{}", r.provider.api_url, r.path);
         let hot: HashSet<String> = hot.into_iter().map(|s| s.to_ascii_lowercase()).collect();
@@ -991,14 +1025,20 @@ impl Integrations {
             "reviewPullRequest" => v(self.review_pull_request(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get(3)?).await?),
             "mergePullRequest" => v(self.merge_pull_request(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get(3)?).await?),
             "jobLog" => v(self.job_log(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
-            "workflowRuns" => v(self
-                .workflow_runs(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<u32>>(3)?.unwrap_or(github_actions::MAX_RUNS))
-                .await?),
+            "workflowRuns" => {
+                v(self.workflow_runs(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<u32>>(3)?.unwrap_or(github_actions::MAX_RUNS)).await?)
+            }
             "workflowJobs" => v(self.workflow_jobs(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
             "rerunWorkflow" => v(self.rerun_workflow(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<bool>>(3)?.unwrap_or(false)).await?),
             "cancelWorkflow" => v(self.cancel_workflow(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
             "checkoutPullRequest" => v(self
-                .checkout_pull_request(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<String>>(3)?.unwrap_or_default(), a.get::<Option<bool>>(4)?.unwrap_or(false))
+                .checkout_pull_request(
+                    &a.get::<String>(0)?,
+                    a.get(1)?,
+                    a.get(2)?,
+                    a.get::<Option<String>>(3)?.unwrap_or_default(),
+                    a.get::<Option<bool>>(4)?.unwrap_or(false),
+                )
                 .await?),
             "fetchPullRequest" => v(self
                 .fetch_pull_request(
@@ -1011,7 +1051,13 @@ impl Integrations {
                 )
                 .await?),
             "ciStatuses" => v(self
-                .ci_statuses(&a.get::<String>(0)?, a.get(1)?, a.get(2)?, a.get::<Option<u64>>(3)?.unwrap_or(60), a.get::<Option<Vec<String>>>(4)?.unwrap_or_default())
+                .ci_statuses(
+                    &a.get::<String>(0)?,
+                    a.get(1)?,
+                    a.get(2)?,
+                    a.get::<Option<u64>>(3)?.unwrap_or(60),
+                    a.get::<Option<Vec<String>>>(4)?.unwrap_or_default(),
+                )
                 .await?),
             "authorAvatars" => v(self.author_avatars(&a.get::<String>(0)?, a.get(1)?, a.get(2)?).await?),
             _ => Err(format!("Unknown method: {method}")),
@@ -1232,7 +1278,10 @@ mod tests {
             api_error(Kind::Github, &res(422, r#"{"message":"Validation Failed","errors":[{"message":"A pull request already exists for o:x."}]}"#, vec![])),
             "GitHub API error (HTTP 422): Validation Failed: A pull request already exists for o:x."
         );
-        assert_eq!(api_error(Kind::Gitlab, &res(400, r#"{"message":{"title":["can't be blank"]}}"#, vec![])), "GitLab API error (HTTP 400): title can't be blank");
+        assert_eq!(
+            api_error(Kind::Gitlab, &res(400, r#"{"message":{"title":["can't be blank"]}}"#, vec![])),
+            "GitLab API error (HTTP 400): title can't be blank"
+        );
 
         let provider = remote::builtin_provider("github.com").unwrap();
         let limits = Mutex::new(HashMap::new());

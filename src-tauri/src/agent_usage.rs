@@ -68,10 +68,7 @@ struct Ctx {
 
 impl Ctx {
     fn var(&self, name: &str) -> Option<String> {
-        std::env::var(name)
-            .ok()
-            .or_else(|| self.shell.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()))
-            .filter(|v| !v.trim().is_empty())
+        std::env::var(name).ok().or_else(|| self.shell.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())).filter(|v| !v.trim().is_empty())
     }
 
     /// Proxy variables for curl (the process's own are inherited anyway)
@@ -181,7 +178,11 @@ pub(crate) fn parse_claude_usage(v: &Value) -> Vec<UsageWindow> {
     for (key, label) in [("five_hour", "5-hour"), ("seven_day", "Weekly"), ("seven_day_opus", "Weekly · Opus"), ("seven_day_sonnet", "Weekly · Sonnet")] {
         let Some(w) = v.get(key) else { continue };
         let Some(used) = w.get("utilization").and_then(Value::as_f64) else { continue };
-        out.push(UsageWindow { label: label.into(), used_percent: clamp_pct(used), resets_at: w.get("resets_at").and_then(Value::as_str).and_then(parse_rfc3339) });
+        out.push(UsageWindow {
+            label: label.into(),
+            used_percent: clamp_pct(used),
+            resets_at: w.get("resets_at").and_then(Value::as_str).and_then(parse_rfc3339),
+        });
     }
     if let Some(extra) = v.get("extra_usage").filter(|e| e.get("is_enabled").and_then(Value::as_bool) == Some(true)) {
         if let Some(used) = extra.get("utilization").and_then(Value::as_f64) {
@@ -224,11 +225,8 @@ async fn codex(ctx: &Ctx) -> AgentUsage {
 
 async fn chatgpt_source(ctx: &Ctx, token: &str, account: Option<&str>, agent: &str) -> UsageSource {
     let mut src = UsageSource { provider: "ChatGPT".into(), ..Default::default() };
-    let mut headers = vec![
-        ("Authorization".into(), format!("Bearer {token}")),
-        ("Accept".into(), "application/json".into()),
-        ("User-Agent".into(), USER_AGENT.into()),
-    ];
+    let mut headers =
+        vec![("Authorization".into(), format!("Bearer {token}")), ("Accept".into(), "application/json".into()), ("User-Agent".into(), USER_AGENT.into())];
     if let Some(a) = account {
         headers.push(("ChatGPT-Account-Id".into(), a.into()));
     }

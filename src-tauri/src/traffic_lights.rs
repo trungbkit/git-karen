@@ -14,8 +14,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
-    NSWindow, NSWindowButton, NSWindowDidBecomeKeyNotification, NSWindowDidExitFullScreenNotification,
-    NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
+    NSWindow, NSWindowButton, NSWindowDidBecomeKeyNotification, NSWindowDidExitFullScreenNotification, NSWindowDidResignKeyNotification,
+    NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter};
 use tauri::WebviewWindow;
@@ -39,12 +39,11 @@ pub fn install(window: &WebviewWindow) {
         }
     });
     let observers: Rc<RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>> = Rc::default();
-    for name in [
-        unsafe { NSWindowDidResizeNotification },
-        unsafe { NSWindowDidExitFullScreenNotification },
-        unsafe { NSWindowDidBecomeKeyNotification },
-        unsafe { NSWindowDidResignKeyNotification },
-    ] {
+    for name in
+        [unsafe { NSWindowDidResizeNotification }, unsafe { NSWindowDidExitFullScreenNotification }, unsafe { NSWindowDidBecomeKeyNotification }, unsafe {
+            NSWindowDidResignKeyNotification
+        }]
+    {
         let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(&ns_window), None, &on_layout) };
         observers.borrow_mut().push(token);
     }

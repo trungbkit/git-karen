@@ -267,7 +267,10 @@ pub struct RepoFile {
 #[derive(Deserialize, Clone, Debug)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum DiffTarget {
-    Working { path: String, staged: bool },
+    Working {
+        path: String,
+        staged: bool,
+    },
     /// `old_path` is where a renamed file came from, so the diff shows the rename
     Commit {
         sha: String,
@@ -275,7 +278,11 @@ pub enum DiffTarget {
         #[serde(rename = "oldPath", default)]
         old_path: Option<String>,
     },
-    Compare { from: String, to: String, path: String },
+    Compare {
+        from: String,
+        to: String,
+        path: String,
+    },
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]

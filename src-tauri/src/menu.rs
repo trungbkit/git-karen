@@ -160,7 +160,8 @@ pub fn handle_event(app: &AppHandle, id: &str) {
             let _ = win.set_zoom(*zoom);
         }
         "kc:reload" => drop(win.reload()),
-        "kc:devtools" => {
+        "kc:devtools" =>
+        {
             #[cfg(debug_assertions)]
             if win.is_devtools_open() {
                 win.close_devtools()

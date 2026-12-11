@@ -69,12 +69,7 @@ impl GitService {
             self.count_commits(repo, &full, vec![]).await?
         };
         // --exclude patterns for --branches are relative to refs/heads/ (ref names cannot contain glob characters)
-        let args = [
-            a(&["rev-list", "--count", &full, "--not"]),
-            vec![format!("--exclude={branch}")],
-            a(&["--branches", "--remotes", "--tags", "--"]),
-        ]
-        .concat();
+        let args = [a(&["rev-list", "--count", &full, "--not"]), vec![format!("--exclude={branch}")], a(&["--branches", "--remotes", "--tags", "--"])].concat();
         let orphaned = self.out(repo, args).await?.trim().parse().unwrap_or(0);
         Ok(BranchImpact { unmerged, orphaned })
     }
@@ -142,11 +137,8 @@ impl GitService {
         let _g = self.lock(repo).await;
         // untracked files saved with the stash live in its third parent
         let third = format!("{sha}^3");
-        let untracked = if self.verify(repo, &third).await? {
-            self.out(repo, a(&["ls-tree", "-r", "-z", "--name-only", &third])).await?
-        } else {
-            String::new()
-        };
+        let untracked =
+            if self.verify(repo, &third).await? { self.out(repo, a(&["ls-tree", "-r", "-z", "--name-only", &third])).await? } else { String::new() };
         self.write(repo, a(&["reset", "-q", "--hard", "HEAD"])).await?;
         for p in untracked.split('\0').filter(|p| !p.is_empty()) {
             let _ = tokio::fs::remove_file(Path::new(repo).join(p)).await;

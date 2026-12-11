@@ -157,14 +157,7 @@ async fn opens_commits_logs_and_lists_refs() {
     let detail = svc.commit_detail(&repo, &sha).await.unwrap();
     assert_eq!(
         detail.files,
-        vec![FileChange {
-            path: "a.txt".into(),
-            status: "added",
-            additions: Some(1),
-            deletions: Some(0),
-            binary: Some(false),
-            ..Default::default()
-        }]
+        vec![FileChange { path: "a.txt".into(), status: "added", additions: Some(1), deletions: Some(0), binary: Some(false), ..Default::default() }]
     );
 
     let (_other, not_repo) = temp_dir("karen-repo-");
@@ -230,10 +223,7 @@ async fn commit_stats_count_lines_and_files_diffing_merges_against_first_parent(
     svc.merge(&repo, "topic", MergeOptions { no_ff: Some(true), ..Default::default() }).await.unwrap();
     let merge = svc.log(&repo, LogOptions::default()).await.unwrap()[0].sha.clone();
 
-    let stats = svc
-        .commit_stats(&repo, vec![root.clone(), second.clone(), merge.clone(), "not-a-sha".into()])
-        .await
-        .unwrap();
+    let stats = svc.commit_stats(&repo, vec![root.clone(), second.clone(), merge.clone(), "not-a-sha".into()]).await.unwrap();
     assert_eq!(stats[&root], CommitStats { additions: 2, deletions: 0, files: 1 });
     assert_eq!(stats[&second], CommitStats { additions: 1, deletions: 1, files: 2 });
     assert_eq!(stats[&merge], CommitStats { additions: 3, deletions: 0, files: 1 });
@@ -279,10 +269,7 @@ async fn stages_unstages_discards_and_applies_partial_patches() {
     // untracked diff is an all-add diff
     let untracked = svc.diff(&repo, working("new.txt", false), DiffOptions::default()).await.unwrap().unwrap();
     assert_eq!(untracked.is_new, Some(true));
-    assert_eq!(
-        untracked.hunks[0].lines,
-        vec![DiffLine { kind: "add", content: "new".into(), old_line: None, new_line: Some(1) }]
-    );
+    assert_eq!(untracked.hunks[0].lines, vec![DiffLine { kind: "add", content: "new".into(), old_line: None, new_line: Some(1) }]);
 
     svc.stage(&repo, strs(&["new.txt"])).await.unwrap();
     let staged = svc.status(&repo).await.unwrap().staged;
@@ -439,10 +426,7 @@ async fn works_with_remotes_fetch_checkout_remote_push_pull() {
     svc.push(&repo, PushOptions::default()).await.unwrap();
     let refs = svc.refs(&repo).await.unwrap();
     let main = refs.iter().find(|r| r.name == "main").unwrap();
-    assert_eq!(
-        (main.upstream.as_deref(), main.ahead, main.behind),
-        (Some("refs/remotes/origin/main"), Some(0), Some(0))
-    );
+    assert_eq!((main.upstream.as_deref(), main.ahead, main.behind), (Some("refs/remotes/origin/main"), Some(0), Some(0)));
     let origin_main = refs.iter().find(|r| r.full_name == "refs/remotes/origin/main").unwrap();
     assert_eq!((origin_main.kind, origin_main.remote.as_deref()), ("remote", Some("origin")));
 
@@ -465,10 +449,7 @@ async fn works_with_remotes_fetch_checkout_remote_push_pull() {
     svc.pull(&repo, "ff-only").await.unwrap();
     assert_eq!(summaries(&svc.log(&repo, all_false()).await.unwrap()), ["b from clone", "a"]);
 
-    assert_eq!(
-        svc.remotes(&repo).await.unwrap(),
-        vec![Remote { name: "origin".into(), fetch_url: remote.clone(), push_url: remote.clone() }]
-    );
+    assert_eq!(svc.remotes(&repo).await.unwrap(), vec![Remote { name: "origin".into(), fetch_url: remote.clone(), push_url: remote.clone() }]);
 }
 
 /// Collects the progress events a service emits.
@@ -522,10 +503,7 @@ async fn stashes_save_apply_pop_and_drop() {
     write_file(&repo, "g", "untracked\n");
     svc.stash_save(&repo, Some("second".into()), true).await.unwrap();
     let stashes = svc.stashes(&repo).await.unwrap();
-    assert_eq!(
-        stashes.iter().map(|s| (s.index, s.message.as_str())).collect::<Vec<_>>(),
-        [(0, "On main: second"), (1, "On main: first")]
-    );
+    assert_eq!(stashes.iter().map(|s| (s.index, s.message.as_str())).collect::<Vec<_>>(), [(0, "On main: second"), (1, "On main: first")]);
     assert_eq!(stashes[0].reference, "stash@{0}");
     assert_eq!(svc.log(&repo, LogOptions::default()).await.unwrap().len(), 1); // stashes are not in the log
     svc.stash_apply(&repo, 1, false).await.unwrap();
@@ -587,12 +565,7 @@ async fn runs_interactive_rebase_with_drop_reword_and_squash() {
     svc.interactive_rebase(
         &repo,
         &base,
-        vec![
-            todo("reword", &a, Some("A reworded")),
-            todo("drop", &b, None),
-            todo("pick", &c, None),
-            todo("squash", &d, Some("C and D")),
-        ],
+        vec![todo("reword", &a, Some("A reworded")), todo("drop", &b, None), todo("pick", &c, None), todo("squash", &d, Some("C and D"))],
     )
     .await
     .unwrap();
@@ -644,20 +617,10 @@ async fn returns_file_history_and_blame() {
     let hist: Vec<Commit> = svc.file_history(&repo, "f", None).await.unwrap().into_iter().map(|h| h.commit).collect();
     assert_eq!(summaries(&hist), ["second", "first"]);
     let blame = svc.blame(&repo, "f", None).await.unwrap();
-    assert_eq!(
-        blame.iter().map(|l| (l.line, l.content.as_str(), l.summary.as_str())).collect::<Vec<_>>(),
-        [(1, "one", "first"), (2, "two", "second")]
-    );
+    assert_eq!(blame.iter().map(|l| (l.line, l.content.as_str(), l.summary.as_str())).collect::<Vec<_>>(), [(1, "one", "first"), (2, "two", "second")]);
     assert_eq!(svc.file_content(&repo, Some(hist[1].sha.clone()), "f").await.unwrap(), "one\n");
-    let cd = svc
-        .diff(&repo, DiffTarget::Commit { sha: hist[0].sha.clone(), path: "f".into(), old_path: None }, DiffOptions::default())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        cd.hunks[0].lines.iter().filter(|l| l.kind == "add").map(|l| l.content.as_str()).collect::<Vec<_>>(),
-        ["two"]
-    );
+    let cd = svc.diff(&repo, DiffTarget::Commit { sha: hist[0].sha.clone(), path: "f".into(), old_path: None }, DiffOptions::default()).await.unwrap().unwrap();
+    assert_eq!(cd.hunks[0].lines.iter().filter(|l| l.kind == "add").map(|l| l.content.as_str()).collect::<Vec<_>>(), ["two"]);
     // root commit (diffed with `git show`) honours the options too
     let opts = DiffOptions { context: Some(0), ignore_whitespace: Some(true) };
     let root = svc.diff(&repo, DiffTarget::Commit { sha: hist[1].sha.clone(), path: "f".into(), old_path: None }, opts).await.unwrap().unwrap();
@@ -675,10 +638,7 @@ async fn history_blame_and_diff_follow_renames() {
 
     let hist = svc.file_history(&repo, "b c.txt", None).await.unwrap();
     let got: Vec<_> = hist.iter().map(|h| (h.commit.summary.as_str(), h.path.as_str(), h.old_path.as_deref())).collect();
-    assert_eq!(
-        got,
-        [("fourth", "b c.txt", None), ("rename", "b c.txt", Some("a.txt")), ("second", "a.txt", None), ("first", "a.txt", None)]
-    );
+    assert_eq!(got, [("fourth", "b c.txt", None), ("rename", "b c.txt", Some("a.txt")), ("second", "a.txt", None), ("first", "a.txt", None)]);
     assert_eq!(serde_json::to_value(&hist[1]).unwrap()["oldPath"], "a.txt");
     assert_eq!(serde_json::to_value(&hist[1]).unwrap()["summary"], "rename");
 
@@ -731,10 +691,7 @@ async fn adds_locks_and_removes_worktrees() {
     svc.worktree_add(&repo, &wt_path, "main", Some("wt-branch".into()), false).await.unwrap();
     let wts = svc.worktrees(&repo).await.unwrap();
     assert_eq!(wts.len(), 2);
-    assert_eq!(
-        (wts[1].path.as_str(), wts[1].branch.as_deref(), wts[1].is_main),
-        (wt_path.as_str(), Some("wt-branch"), false)
-    );
+    assert_eq!((wts[1].path.as_str(), wts[1].branch.as_deref(), wts[1].is_main), (wt_path.as_str(), Some("wt-branch"), false));
     assert_eq!(wts[1].changes, Some(WorktreeChanges::default()));
     std::fs::write(join(&wt_path, "f"), "changed\n").unwrap();
     std::fs::write(join(&wt_path, "new"), "n\n").unwrap();
@@ -1090,10 +1047,7 @@ async fn compares_two_revisions_from_the_merge_base_or_directly() {
 
     // the direct diff also shows main's own change, reversed
     let two = svc.compare_commits(&repo, "main", "topic", false).await.unwrap();
-    assert_eq!(
-        paths(&two),
-        [("main.txt".to_string(), "deleted"), ("shared.txt".to_string(), "modified"), ("topic.txt".to_string(), "added")]
-    );
+    assert_eq!(paths(&two), [("main.txt".to_string(), "deleted"), ("shared.txt".to_string(), "modified"), ("topic.txt".to_string(), "added")]);
     assert_eq!((two.ahead_count, two.behind_count), (2, 1));
 
     let none = svc.compare_commits(&repo, "topic", "topic", true).await.unwrap();
@@ -1106,11 +1060,7 @@ async fn compares_two_revisions_from_the_merge_base_or_directly() {
 #[tokio::test]
 async fn searches_history_by_path_and_content() {
     let (svc, _d, repo) = setup().await;
-    let opts = |paths: &[&str], content: Option<&str>| SearchLogOptions {
-        paths: strs(paths),
-        content: content.map(String::from),
-        ..Default::default()
-    };
+    let opts = |paths: &[&str], content: Option<&str>| SearchLogOptions { paths: strs(paths), content: content.map(String::from), ..Default::default() };
     assert!(svc.search_log(&repo, opts(&["a"], None)).await.unwrap().is_empty(), "no commits yet");
     let a = commit_file(&repo, "src/a.rs", "fn alpha() {}\n", "add a").await;
     let b = commit_file(&repo, "docs/b.md", "alpha docs\n", "add b").await;

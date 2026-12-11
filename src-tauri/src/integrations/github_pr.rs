@@ -337,7 +337,12 @@ pub fn parse_job(v: &Value) -> JobLog {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|st| JobStep { number: st["number"].as_u64().unwrap_or(0), name: s(&st["name"]), status: s(&st["status"]), conclusion: opt(&st["conclusion"]) })
+            .map(|st| JobStep {
+                number: st["number"].as_u64().unwrap_or(0),
+                name: s(&st["name"]),
+                status: s(&st["status"]),
+                conclusion: opt(&st["conclusion"]),
+            })
             .collect(),
         log: String::new(),
         truncated: false,
@@ -440,7 +445,8 @@ mod tests {
 
     #[tokio::test]
     async fn merges_and_deletes_only_a_branch_of_this_repository() {
-        let pr = |repo: &str| json!({ "head": { "ref": "feat/x", "repo": { "full_name": repo } }, "base": { "repo": { "default_branch": "main" } } }).to_string();
+        let pr =
+            |repo: &str| json!({ "head": { "ref": "feat/x", "repo": { "full_name": repo } }, "base": { "repo": { "default_branch": "main" } } }).to_string();
         let (url, seen) = serve(vec![
             ("200 OK", "", pr("o/r")),
             ("200 OK", "", r#"{"sha":"m1","merged":true}"#.into()),

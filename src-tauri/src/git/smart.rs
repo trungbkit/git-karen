@@ -19,8 +19,7 @@ const MAX_PATCH_COMMITS: usize = 100;
 const PR_TEMPLATE_MAX_CHARS: usize = 4000;
 
 static PR_TEMPLATE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^pull_request_template\.(md|txt)$").unwrap());
-static GITHUB_SLUG_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"github\.com[:/]+([^/]+/[^/]+?)(?:\.git)?/*$").unwrap());
+static GITHUB_SLUG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"github\.com[:/]+([^/]+/[^/]+?)(?:\.git)?/*$").unwrap());
 
 fn a(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()

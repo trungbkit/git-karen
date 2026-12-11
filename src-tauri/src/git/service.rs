@@ -10,9 +10,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::OwnedMutexGuard;
 
+use super::args::{branch_name, config_key, object_arg, path_arg, remote_name, remote_url, rev_arg, tag_name};
 use super::exec::{git, CancelToken, LineSink, Opts, Output, CANCELLED};
 use super::parse::*;
-use super::args::{branch_name, config_key, object_arg, path_arg, remote_name, remote_url, rev_arg, tag_name};
 use super::watcher::{RepoWatcher, WatchConfig, WatchEvent};
 use crate::types::*;
 
@@ -208,12 +208,7 @@ impl GitService {
                     "worktrees" => ret!(self.worktrees(r)),
                     "status" => ret!(self.status(r)),
                     "commitDetail" => ret!(self.commit_detail(r, &a.get::<String>(1)?)),
-                    "compareCommits" => ret!(self.compare_commits(
-                        r,
-                        &a.get::<String>(1)?,
-                        &a.get::<String>(2)?,
-                        a.get::<Option<bool>>(3)?.unwrap_or(true)
-                    )),
+                    "compareCommits" => ret!(self.compare_commits(r, &a.get::<String>(1)?, &a.get::<String>(2)?, a.get::<Option<bool>>(3)?.unwrap_or(true))),
                     "diff" => ret!(self.diff(r, a.get(1)?, a.get::<Option<DiffOptions>>(2)?.unwrap_or_default())),
                     "fileContent" => ret!(self.file_content(r, a.get(1)?, &a.get::<String>(2)?)),
                     "blame" => ret!(self.blame(r, &a.get::<String>(1)?, a.get(2)?)),
@@ -242,23 +237,14 @@ impl GitService {
                     "testSigning" => ret!(self.test_signing(Some(repo.clone()), a.get(1)?, a.get(2)?)),
                     "signatureStatus" => ret!(self.signature_status(r, &a.get::<String>(1)?)),
                     "headDiff" => ret!(self.head_diff(r)),
-                    "createBranch" => ret!(self.create_branch(
-                        r,
-                        &a.get::<String>(1)?,
-                        a.get(2)?,
-                        a.get::<Option<bool>>(3)?.unwrap_or(false)
-                    )),
+                    "createBranch" => ret!(self.create_branch(r, &a.get::<String>(1)?, a.get(2)?, a.get::<Option<bool>>(3)?.unwrap_or(false))),
                     "deleteBranch" => {
                         ret!(self.delete_branch(r, &a.get::<String>(1)?, a.get::<Option<bool>>(2)?.unwrap_or(false)))
                     }
                     "deleteRemoteBranch" => {
                         ret!(self.delete_remote_branch(r, &a.get::<String>(1)?, &a.get::<String>(2)?))
                     }
-                    "mergedBranches" => ret!(self.merged_branches(
-                        r,
-                        &a.get::<String>(1)?,
-                        a.get::<Option<MergedBranchOptions>>(2)?.unwrap_or_default()
-                    )),
+                    "mergedBranches" => ret!(self.merged_branches(r, &a.get::<String>(1)?, a.get::<Option<MergedBranchOptions>>(2)?.unwrap_or_default())),
                     "checkSquashMerged" => ret!(self.check_squash_merged(r, &a.get::<String>(1)?, a.get(2)?)),
                     "deleteBranches" => ret!(self.delete_branches(r, a.get(1)?)),
                     "deleteRemoteBranches" => {
@@ -288,12 +274,7 @@ impl GitService {
                     "stashApply" => ret!(self.stash_apply(r, a.get(1)?, false)),
                     "stashPop" => ret!(self.stash_apply(r, a.get(1)?, true)),
                     "stashDrop" => ret!(self.stash_drop(r, a.get(1)?)),
-                    "fetch" => ret!(self.fetch(
-                        r,
-                        a.get(1)?,
-                        a.get::<Option<bool>>(2)?.unwrap_or(false),
-                        a.get::<Option<bool>>(3)?.unwrap_or(false)
-                    )),
+                    "fetch" => ret!(self.fetch(r, a.get(1)?, a.get::<Option<bool>>(2)?.unwrap_or(false), a.get::<Option<bool>>(3)?.unwrap_or(false))),
                     "pull" => ret!(self.pull(r, a.get::<Option<String>>(1)?.as_deref().unwrap_or("ff"))),
                     "push" => ret!(self.push(r, a.get::<Option<_>>(1)?.unwrap_or_default())),
                     "addRemote" => ret!(self.add_remote(r, &a.get::<String>(1)?, &a.get::<String>(2)?)),
@@ -302,54 +283,30 @@ impl GitService {
                     "submoduleUpdate" => ret!(self.submodule_update(r, a.get(1)?)),
                     "submoduleAdd" => ret!(self.submodule_add(r, &a.get::<String>(1)?, &a.get::<String>(2)?)),
                     "worktreeAdd" => {
-                        ret!(self.worktree_add(
-                            r,
-                            &a.get::<String>(1)?,
-                            &a.get::<String>(2)?,
-                            a.get(3)?,
-                            a.get::<Option<bool>>(4)?.unwrap_or(false)
-                        ))
+                        ret!(self.worktree_add(r, &a.get::<String>(1)?, &a.get::<String>(2)?, a.get(3)?, a.get::<Option<bool>>(4)?.unwrap_or(false)))
                     }
-                    "worktreeRemove" => ret!(self.worktree_remove(
-                        r,
-                        &a.get::<String>(1)?,
-                        a.get::<Option<bool>>(2)?.unwrap_or(false)
-                    )),
+                    "worktreeRemove" => ret!(self.worktree_remove(r, &a.get::<String>(1)?, a.get::<Option<bool>>(2)?.unwrap_or(false))),
                     "worktreeLock" => ret!(self.worktree_lock(r, &a.get::<String>(1)?, a.get(2)?, a.get(3)?)),
                     "worktreePrune" => ret!(self.worktree_prune(r)),
-                    "getConfig" => ret!(self.get_config_in(
-                        Some(r).filter(|s| !s.is_empty()),
-                        &a.get::<String>(1)?,
-                        a.get::<Option<bool>>(2)?.unwrap_or(false)
-                    )),
+                    "getConfig" => {
+                        ret!(self.get_config_in(Some(r).filter(|s| !s.is_empty()), &a.get::<String>(1)?, a.get::<Option<bool>>(2)?.unwrap_or(false)))
+                    }
                     "setConfig" => ret!(self.set_config(
                         Some(r).filter(|s| !s.is_empty()),
                         &a.get::<String>(1)?,
                         &a.get::<String>(2)?,
                         a.get::<Option<bool>>(3)?.unwrap_or(false)
                     )),
-                    "unsetConfig" => ret!(self.unset_config(
-                        Some(r).filter(|s| !s.is_empty()),
-                        &a.get::<String>(1)?,
-                        a.get::<Option<bool>>(2)?.unwrap_or(false)
-                    )),
+                    "unsetConfig" => {
+                        ret!(self.unset_config(Some(r).filter(|s| !s.is_empty()), &a.get::<String>(1)?, a.get::<Option<bool>>(2)?.unwrap_or(false)))
+                    }
                     "gitflowInit" => ret!(self.gitflow_init(r, a.get(1)?)),
                     "gitflowConfig" => ret!(self.gitflow_config(r)),
                     "gitflowStart" => ret!(self.gitflow_start(r, &a.get::<String>(1)?, &a.get::<String>(2)?)),
-                    "gitflowFinish" => ret!(self.gitflow_finish(
-                        r,
-                        &a.get::<String>(1)?,
-                        &a.get::<String>(2)?,
-                        a.get::<Option<_>>(3)?.unwrap_or_default()
-                    )),
+                    "gitflowFinish" => ret!(self.gitflow_finish(r, &a.get::<String>(1)?, &a.get::<String>(2)?, a.get::<Option<_>>(3)?.unwrap_or_default())),
                     "smartStatus" => ret!(self.smart_status(r)),
                     "pendingDiff" => ret!(self.pending_diff(r, a.get::<Option<bool>>(1)?.unwrap_or(true))),
-                    "compareBranch" => ret!(self.compare_branch(
-                        r,
-                        &a.get::<String>(1)?,
-                        &a.get::<String>(2)?,
-                        &a.get::<String>(3)?
-                    )),
+                    "compareBranch" => ret!(self.compare_branch(r, &a.get::<String>(1)?, &a.get::<String>(2)?, &a.get::<String>(3)?)),
                     "prTemplate" => ret!(self.pr_template(r)),
                     "commitPatches" => ret!(self.commit_patches(r, &a.get::<Vec<String>>(1)?)),
                     "createPullRequest" => ret!(self.create_pull_request(
@@ -377,13 +334,7 @@ impl GitService {
                     "restoreBranch" => ret!(self.restore_branch(r, a.get(1)?, &a.get::<String>(2)?)),
                     "backupFiles" => ret!(self.backup_files(r, a.get(1)?)),
                     "restoreFiles" => ret!(self.restore_files(r, a.get(1)?)),
-                    "pushSha" => ret!(self.push_sha(
-                        r,
-                        &a.get::<String>(1)?,
-                        &a.get::<String>(2)?,
-                        &a.get::<String>(3)?,
-                        a.get(4)?
-                    )),
+                    "pushSha" => ret!(self.push_sha(r, &a.get::<String>(1)?, &a.get::<String>(2)?, &a.get::<String>(3)?, a.get(4)?)),
                     "cancelOperation" => to_value(self.cancel_operation(r)),
                     "watch" => to_value(self.watch(r)),
                     "unwatch" => to_value(self.unwatch(r)),
@@ -573,11 +524,7 @@ impl GitService {
         };
         let git_dir = self.git_dir(&abs).await?;
         let is_bare = bare == "true";
-        let top = if is_bare {
-            git_dir.clone()
-        } else {
-            self.out(&abs, args!["rev-parse", "--show-toplevel"]).await?.trim().to_string()
-        };
+        let top = if is_bare { git_dir.clone() } else { self.out(&abs, args!["rev-parse", "--show-toplevel"]).await?.trim().to_string() };
         Ok(RepoInfo { name: basename(&top), path: top, git_dir, is_bare })
     }
 
@@ -625,13 +572,7 @@ impl GitService {
         if !self.has_head(repo).await? && self.out(repo, args!["for-each-ref", "--count=1"]).await?.trim().is_empty() {
             return Ok(vec![]);
         }
-        let mut a = args![
-            "log",
-            "--date-order",
-            "--decorate=full",
-            format!("--format={LOG_FORMAT}"),
-            format!("-n{}", opts.limit.unwrap_or(2000))
-        ];
+        let mut a = args!["log", "--date-order", "--decorate=full", format!("--format={LOG_FORMAT}"), format!("-n{}", opts.limit.unwrap_or(2000))];
         if let Some(skip) = opts.skip.filter(|s| *s > 0) {
             a.push(format!("--skip={skip}"));
         }
@@ -676,8 +617,7 @@ impl GitService {
             }
             let f: Vec<&str> = line.split(US).collect();
             let get = |i: usize| f.get(i).copied().unwrap_or("");
-            let (full_name, sha, peeled, upstream, track, head, obj_type, subject) =
-                (get(0), get(1), get(2), get(3), get(4), get(5), get(6), get(7));
+            let (full_name, sha, peeled, upstream, track, head, obj_type, subject) = (get(0), get(1), get(2), get(3), get(4), get(5), get(6), get(7));
             // annotated tags carry the commit's fields on the peeled (*) side
             let tagged = obj_type == "tag";
             let pick = |own: usize, peeled: usize| if tagged { get(peeled) } else { get(own) };
@@ -686,14 +626,7 @@ impl GitService {
             let summary = Some(if tagged { get(12) } else { subject }).filter(|s| !s.is_empty()).map(String::from);
             let tip = Ref { author, date, summary, ..Default::default() };
             if let Some(name) = full_name.strip_prefix("refs/heads/") {
-                let mut r = Ref {
-                    full_name: full_name.into(),
-                    name: name.into(),
-                    kind: "local",
-                    sha: sha.into(),
-                    is_head: Some(head == "*"),
-                    ..tip
-                };
+                let mut r = Ref { full_name: full_name.into(), name: name.into(), kind: "local", sha: sha.into(), is_head: Some(head == "*"), ..tip };
                 if !upstream.is_empty() {
                     r.upstream = Some(upstream.into());
                     r.ahead = Some(AHEAD_RE.captures(track).map_or(0, |m| m[1].parse().unwrap_or(0)));
@@ -707,16 +640,8 @@ impl GitService {
                     }
                     continue;
                 }
-                let remote =
-                    match_remote(&remotes, short).unwrap_or_else(|| short.split('/').next().unwrap_or("").into());
-                refs.push(Ref {
-                    full_name: full_name.into(),
-                    name: short.into(),
-                    kind: "remote",
-                    sha: sha.into(),
-                    remote: Some(remote),
-                    ..tip
-                });
+                let remote = match_remote(&remotes, short).unwrap_or_else(|| short.split('/').next().unwrap_or("").into());
+                refs.push(Ref { full_name: full_name.into(), name: short.into(), kind: "remote", sha: sha.into(), remote: Some(remote), ..tip });
             } else if let Some(name) = full_name.strip_prefix("refs/tags/") {
                 refs.push(Ref {
                     full_name: full_name.into(),
@@ -787,9 +712,7 @@ impl GitService {
     }
 
     pub async fn status(&self, repo: &str) -> Res<WorkingStatus> {
-        let out = self
-            .out(repo, args!["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch", "-z", "-uall"])
-            .await?;
+        let out = self.out(repo, args!["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch", "-z", "-uall"]).await?;
         let mut st = parse_status(&out);
         st.operation = self.operation(repo).await?;
         if st.head_sha.is_some() {
@@ -844,9 +767,7 @@ impl GitService {
         let merge_base = Some(mb.stdout.trim().to_string()).filter(|s| mb.code == 0 && !s.is_empty());
         let base = if three_dot { merge_base.clone().unwrap_or_else(|| from.clone()) } else { from.clone() };
         let tree = |kind: &str| args!["diff-tree", "-r", "-z", "-M", "--no-commit-id", kind, base.as_str(), to.as_str()];
-        let log = |range: String| {
-            args!["log", "--date-order", "--decorate=full", format!("--format={LOG_FORMAT}"), format!("-n{LIMIT}"), range, "--"]
-        };
+        let log = |range: String| args!["log", "--date-order", "--decorate=full", format!("--format={LOG_FORMAT}"), format!("-n{LIMIT}"), range, "--"];
         let (ns, num, ahead, behind, counts) = tokio::try_join!(
             self.out(repo, tree("--name-status")),
             self.out(repo, tree("--numstat")),
@@ -939,11 +860,9 @@ impl GitService {
             return Ok(vec![]);
         }
         let limit = limit.unwrap_or(200);
-        let base = [
-            args!["log", "--date-order", "--decorate=full", format!("--format={LOG_FORMAT}"), format!("-n{limit}")],
-            LOG_REFS.map(String::from).to_vec(),
-        ]
-        .concat();
+        let base =
+            [args!["log", "--date-order", "--decorate=full", format!("--format={LOG_FORMAT}"), format!("-n{limit}")], LOG_REFS.map(String::from).to_vec()]
+                .concat();
         let by_sha = async {
             if !HEX_SHORT.is_match(q) {
                 return Ok(String::new());
@@ -958,11 +877,7 @@ impl GitService {
             by_sha
         )?;
         let mut seen = HashSet::new();
-        let mut res: Vec<Commit> = [grep, author, sha]
-            .iter()
-            .flat_map(|o| parse_log(o))
-            .filter(|c| seen.insert(c.sha.clone()))
-            .collect();
+        let mut res: Vec<Commit> = [grep, author, sha].iter().flat_map(|o| parse_log(o)).filter(|c| seen.insert(c.sha.clone())).collect();
         res.sort_by(|a, b| b.committer.date.cmp(&a.committer.date));
         res.truncate(limit as usize);
         Ok(res)
@@ -987,15 +902,8 @@ impl GitService {
     }
 
     pub async fn conflict(&self, repo: &str, path: &str) -> Res<ConflictFile> {
-        let (base, ours, theirs) = tokio::try_join!(
-            self.show_stage(repo, 1, path),
-            self.show_stage(repo, 2, path),
-            self.show_stage(repo, 3, path)
-        )?;
-        let merged = tokio::fs::read(Path::new(repo).join(path))
-            .await
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default();
+        let (base, ours, theirs) = tokio::try_join!(self.show_stage(repo, 1, path), self.show_stage(repo, 2, path), self.show_stage(repo, 3, path))?;
+        let merged = tokio::fs::read(Path::new(repo).join(path)).await.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         Ok(ConflictFile { path: path.into(), base, ours, theirs, merged })
     }
 
@@ -1244,8 +1152,7 @@ impl GitService {
         let op = self.remote_op(repo);
         let _n = self.net_lock(repo, &op).await?;
         let opts = self.remote_opts(repo, "push", &op);
-        self.write_opts(repo, args!["push", "--progress", remote, "--delete", format!("refs/tags/{name}")], opts)
-            .await?;
+        self.write_opts(repo, args!["push", "--progress", remote, "--delete", format!("refs/tags/{name}")], opts).await?;
         Ok(())
     }
 
@@ -1298,22 +1205,15 @@ impl GitService {
                     tokio::fs::write(&f, message).await.map_err(io_err)?;
                     let pick = if action == "reword" { "pick" } else { "fixup" };
                     lines.push(format!("{pick} {}", item.sha));
-                    lines.push(format!(
-                        "exec git commit --amend --no-verify --cleanup=strip -F {}",
-                        sh_quote(&f.to_string_lossy())
-                    ));
+                    lines.push(format!("exec git commit --amend --no-verify --cleanup=strip -F {}", sh_quote(&f.to_string_lossy())));
                 }
                 _ => lines.push(format!("{} {}", item.action, item.sha)),
             }
         }
         let todo_file = dir.path().join("todo");
         tokio::fs::write(&todo_file, lines.join("\n") + "\n").await.map_err(io_err)?;
-        let opts = Opts::default()
-            .env("GIT_SEQUENCE_EDITOR", format!("cp {}", sh_quote(&todo_file.to_string_lossy())))
-            .env("GIT_EDITOR", "true");
-        let res =
-            self.write_opts(repo, args!["-c", "rebase.missingCommitsCheck=ignore", "rebase", "-i", "--no-autosquash", onto], opts)
-                .await;
+        let opts = Opts::default().env("GIT_SEQUENCE_EDITOR", format!("cp {}", sh_quote(&todo_file.to_string_lossy()))).env("GIT_EDITOR", "true");
+        let res = self.write_opts(repo, args!["-c", "rebase.missingCommitsCheck=ignore", "rebase", "-i", "--no-autosquash", onto], opts).await;
         let paused = self.operation(repo).await? == Some("rebase");
         if paused {
             // message files are still needed while a rebase is paused; only clean up once it is done
@@ -1466,9 +1366,7 @@ impl GitService {
             Some(b) => b,
             None => self.current_branch(repo).await?.ok_or("Cannot push from a detached HEAD")?,
         };
-        let upstream = self
-            .read(repo, args!["rev-parse", "--abbrev-ref", "--symbolic-full-name", format!("{branch}@{{upstream}}")], &[0, 128])
-            .await?;
+        let upstream = self.read(repo, args!["rev-parse", "--abbrev-ref", "--symbolic-full-name", format!("{branch}@{{upstream}}")], &[0, 128]).await?;
         let mut a = args!["push", "--progress"];
         if opts.force == Some(true) {
             a.push("--force-with-lease".into());
@@ -1541,14 +1439,7 @@ impl GitService {
         Ok(())
     }
 
-    pub async fn worktree_add(
-        &self,
-        repo: &str,
-        path: &str,
-        reference: &str,
-        new_branch: Option<String>,
-        lock: bool,
-    ) -> Res<()> {
+    pub async fn worktree_add(&self, repo: &str, path: &str, reference: &str, new_branch: Option<String>, lock: bool) -> Res<()> {
         // checked without the refs/heads/ prefix, as the existing branch is passed below
         let short = rev_arg(reference.strip_prefix("refs/heads/").unwrap_or(reference))?;
         new_branch.as_deref().map(branch_name).transpose()?;
@@ -1642,8 +1533,7 @@ impl GitService {
             get("gitflow.prefix.hotfix"),
             get("gitflow.prefix.versiontag")
         )?;
-        let (Some(master), Some(develop)) = (master.filter(|s| !s.is_empty()), develop.filter(|s| !s.is_empty()))
-        else {
+        let (Some(master), Some(develop)) = (master.filter(|s| !s.is_empty()), develop.filter(|s| !s.is_empty())) else {
             return Ok(None);
         };
         Ok(Some(GitflowConfig {

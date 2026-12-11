@@ -74,9 +74,13 @@ pub fn parse_pull_requests(data: &Value) -> PullRequestList {
             let author = s(&n["author"]["login"]);
             let reviewers: Vec<String> = n["reviewRequests"]["nodes"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|r| r["requestedReviewer"]["login"].as_str().or(r["requestedReviewer"]["slug"].as_str()).map(String::from)).collect())
+                .map(|a| {
+                    a.iter().filter_map(|r| r["requestedReviewer"]["login"].as_str().or(r["requestedReviewer"]["slug"].as_str()).map(String::from)).collect()
+                })
                 .unwrap_or_default();
-            let review_requested = viewer.as_ref().is_some_and(|v| n["reviewRequests"]["nodes"].as_array().is_some_and(|a| a.iter().any(|r| r["requestedReviewer"]["login"].as_str() == Some(v))));
+            let review_requested = viewer.as_ref().is_some_and(|v| {
+                n["reviewRequests"]["nodes"].as_array().is_some_and(|a| a.iter().any(|r| r["requestedReviewer"]["login"].as_str() == Some(v)))
+            });
             PullRequest {
                 number: n["number"].as_u64().unwrap_or(0),
                 title: s(&n["title"]),
@@ -144,7 +148,10 @@ pub async fn closed_pull_requests(api: &Api<'_>, r: &RepoRef, branches: &[String
 pub async fn assignable_users(api: &Api<'_>, r: &RepoRef) -> Result<Vec<String>, String> {
     let q = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { assignableUsers(first: 100) { nodes { login } } } }";
     let data = graphql(api, q, json!({ "owner": r.owner, "name": r.name })).await?;
-    Ok(data["repository"]["assignableUsers"]["nodes"].as_array().map(|a| a.iter().filter_map(|n| n["login"].as_str().map(String::from)).collect()).unwrap_or_default())
+    Ok(data["repository"]["assignableUsers"]["nodes"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|n| n["login"].as_str().map(String::from)).collect())
+        .unwrap_or_default())
 }
 
 // ----------------------------------------------------------------------- CI
@@ -399,7 +406,15 @@ mod tests {
         let api = Api { provider: &p, token: "tok".into(), env: &env, limits: &limits };
         let base = remote::resolve("git@github.com:o/r.git", &[]).unwrap();
         let head = remote::resolve("git@github.com:me/r.git", &[]).unwrap();
-        let input = CreatePrInput { base: "main".into(), head: "feat".into(), title: " T ".into(), body: "B".into(), draft: true, reviewers: vec!["alice".into()], ..Default::default() };
+        let input = CreatePrInput {
+            base: "main".into(),
+            head: "feat".into(),
+            title: " T ".into(),
+            body: "B".into(),
+            draft: true,
+            reviewers: vec!["alice".into()],
+            ..Default::default()
+        };
         let pr = create_pull_request(&api, &base, &head, &input).await.unwrap();
         assert_eq!((pr.number, pr.url.as_str(), pr.existing), (5, "https://github.com/o/r/pull/5", false));
         assert!(pr.warning.unwrap().contains("collaborators"));
@@ -444,7 +459,10 @@ mod tests {
         let r = remote::resolve("git@github.com:o/r.git", &[]).unwrap();
         let branches = ["feature/a", "never-opened", "spike\"quoted"].map(String::from);
         let res = closed_pull_requests(&api, &r, &branches).await.unwrap();
-        assert_eq!(res.iter().map(|p| (p.branch.as_str(), p.number, p.state)).collect::<Vec<_>>(), [("feature/a", 12, "merged"), ("spike\"quoted", 7, "closed")]);
+        assert_eq!(
+            res.iter().map(|p| (p.branch.as_str(), p.number, p.state)).collect::<Vec<_>>(),
+            [("feature/a", 12, "merged"), ("spike\"quoted", 7, "closed")]
+        );
         assert_eq!(res[0].head_sha, "a".repeat(40));
         let reqs = seen.lock().unwrap().clone();
         assert_eq!(reqs.len(), 1);
@@ -517,8 +535,9 @@ mod tests {
     #[tokio::test]
     async fn keeps_earlier_batches_when_a_later_one_fails() {
         let shas: Vec<String> = (0..CI_BATCH + 1).map(|i| format!("{i:040x}")).collect();
-        let first: serde_json::Map<String, Value> =
-            (0..CI_BATCH).map(|i| (format!("c{i}"), json!({ "author": { "user": { "avatarUrl": format!("https://avatars.githubusercontent.com/u/{i}") } } }))).collect();
+        let first: serde_json::Map<String, Value> = (0..CI_BATCH)
+            .map(|i| (format!("c{i}"), json!({ "author": { "user": { "avatarUrl": format!("https://avatars.githubusercontent.com/u/{i}") } } })))
+            .collect();
         let ok = json!({ "data": { "repository": first } }).to_string();
         let failed = json!({ "data": null, "errors": [{ "message": "Something went wrong" }] }).to_string();
         let (url, _) = serve(vec![("200 OK", "X-RateLimit-Remaining: 4999\r\n", ok), ("200 OK", "X-RateLimit-Remaining: 4998\r\n", failed)]);
@@ -549,7 +568,10 @@ mod tests {
     fn parses_author_avatars() {
         let q = avatar_query(&["a".repeat(40)]);
         assert!(q.contains("c0: object(oid: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\") { ... on Commit { author { user { avatarUrl(size: 64) } } } }"));
-        assert_eq!(parse_avatar(&json!({ "author": { "user": { "avatarUrl": "https://avatars.githubusercontent.com/u/1?s=64" } } })).as_deref(), Some("https://avatars.githubusercontent.com/u/1?s=64"));
+        assert_eq!(
+            parse_avatar(&json!({ "author": { "user": { "avatarUrl": "https://avatars.githubusercontent.com/u/1?s=64" } } })).as_deref(),
+            Some("https://avatars.githubusercontent.com/u/1?s=64")
+        );
         assert_eq!(parse_avatar(&json!({ "author": { "user": null } })), None);
         assert_eq!(parse_avatar(&Value::Null), None);
     }

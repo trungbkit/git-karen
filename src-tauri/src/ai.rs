@@ -373,12 +373,8 @@ impl AiSnapshot {
 
     /// The provider and credential requests will use. Anthropic prefers the OAuth token over the API key.
     async fn pick(&self) -> Result<(&'static str, &'static str), String> {
-        let candidates: &[(&'static str, &'static str)] = &[
-            ("anthropic", "anthropicOauthToken"),
-            ("anthropic", "anthropicApiKey"),
-            ("openai", "openaiApiKey"),
-            ("gemini", "geminiApiKey"),
-        ];
+        let candidates: &[(&'static str, &'static str)] =
+            &[("anthropic", "anthropicOauthToken"), ("anthropic", "anthropicApiKey"), ("openai", "openaiApiKey"), ("gemini", "geminiApiKey")];
         let wanted = self.settings.provider.as_str();
         for (provider, credential) in candidates {
             if (wanted == "auto" || wanted == *provider) && self.secret(credential).await.is_some() {
@@ -633,9 +629,7 @@ fn apply_thinking_off(body: &mut Value, model: &str) {
 /// Claude models that take `output_config.effort` with adaptive thinking (Claude 4.6 and later).
 fn supports_effort(model: &str) -> bool {
     let m = model.to_ascii_lowercase();
-    ["fable", "mythos", "opus-5", "sonnet-5", "haiku-5", "opus-4-6", "opus-4-7", "opus-4-8", "sonnet-4-6"]
-        .iter()
-        .any(|k| m.contains(k))
+    ["fable", "mythos", "opus-5", "sonnet-5", "haiku-5", "opus-4-6", "opus-4-7", "opus-4-8", "sonnet-4-6"].iter().any(|k| m.contains(k))
 }
 
 /// The effort Claude is asked for, when the model takes one: the 4.6 models stop at `high` below `max`.
@@ -742,10 +736,7 @@ fn reply_text(provider: &str, res: &Value) -> String {
             .map(|blocks| blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect())
             .unwrap_or_default(),
         "openai" => res["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_string(),
-        _ => res["candidates"][0]["content"]["parts"]
-            .as_array()
-            .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect())
-            .unwrap_or_default(),
+        _ => res["candidates"][0]["content"]["parts"].as_array().map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect()).unwrap_or_default(),
     }
 }
 
@@ -789,7 +780,10 @@ enum Delta {
     /// The reply hit the token limit
     Truncated,
     /// An error event inside an accepted stream
-    Error { message: String, retryable: bool },
+    Error {
+        message: String,
+        retryable: bool,
+    },
 }
 
 /// Read one event's `data` for `provider`.

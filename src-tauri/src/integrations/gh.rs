@@ -81,7 +81,11 @@ pub fn parse_accounts(v: &Value) -> Vec<GhAccount> {
         .flat_map(|(host, list)| list.as_array().into_iter().flatten().map(move |a| (host, a)))
         .filter(|(_, a)| a["state"].as_str() == Some("success"))
         .filter_map(|(host, a)| {
-            Some(GhAccount { host: a["host"].as_str().unwrap_or(host).to_string(), login: a["login"].as_str()?.to_string(), active: a["active"].as_bool().unwrap_or(false) })
+            Some(GhAccount {
+                host: a["host"].as_str().unwrap_or(host).to_string(),
+                login: a["login"].as_str()?.to_string(),
+                active: a["active"].as_bool().unwrap_or(false),
+            })
         })
         .collect()
 }
@@ -97,7 +101,14 @@ pub async fn status(program: &str, env: &[(String, String)]) -> GhStatus {
             Ok(v) => (parse_accounts(&v), None),
             Err(_) => {
                 let msg = first_line(&out.stderr);
-                (vec![], Some(if msg.contains("unknown flag") { "This gh version can't list its accounts; update gh, or try connecting anyway.".to_string() } else { msg }))
+                (
+                    vec![],
+                    Some(if msg.contains("unknown flag") {
+                        "This gh version can't list its accounts; update gh, or try connecting anyway.".to_string()
+                    } else {
+                        msg
+                    }),
+                )
             }
         },
         Err(e) => (vec![], Some(e)),

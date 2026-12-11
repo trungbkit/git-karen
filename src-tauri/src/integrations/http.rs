@@ -52,12 +52,7 @@ pub fn host_of(url: &str) -> &str {
 pub fn parse_headers(dump: &str) -> Vec<(String, String)> {
     let normalized = dump.replace("\r\n", "\n");
     let block = normalized.split("\n\n").filter(|b| b.trim_start().starts_with("HTTP/")).last().unwrap_or("");
-    block
-        .lines()
-        .skip(1)
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
-        .collect()
+    block.lines().skip(1).filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())).collect()
 }
 
 fn network_error(code: i32, stderr: &str, host: &str, timeout: u32) -> String {
@@ -178,7 +173,12 @@ pub mod tests {
         let (url, seen) = serve(vec![("201 Created", "X-Thing: 1\r\n", r#"{"ok":true}"#.into())]);
         let body = serde_json::json!({ "title": "x" });
         let res = send(
-            Request { method: "POST", url: &format!("{url}/repos/o/r/pulls"), headers: vec![("Authorization".into(), "Bearer t0k3n".into())], body: Some(&body) },
+            Request {
+                method: "POST",
+                url: &format!("{url}/repos/o/r/pulls"),
+                headers: vec![("Authorization".into(), "Bearer t0k3n".into())],
+                body: Some(&body),
+            },
             10,
             &no_proxy(),
         )

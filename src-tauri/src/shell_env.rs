@@ -35,13 +35,8 @@ async fn read_shell_env() -> HashMap<String, String> {
     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into());
     // rc files may print banners; everything before the marker is ignored
     let script = format!("printf '%s' {MARK}; env -0");
-    let child = Command::new(shell)
-        .args(["-l", "-i", "-c", &script])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .output();
+    let child =
+        Command::new(shell).args(["-l", "-i", "-c", &script]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).output();
     let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(5), child).await else { return HashMap::new() };
     let text = String::from_utf8_lossy(&out.stdout);
     let Some((_, vars)) = text.split_once(MARK) else { return HashMap::new() };
@@ -74,11 +69,8 @@ pub(crate) async fn hook_env() -> Vec<(String, String)> {
 }
 
 fn merge_env(shell: &HashMap<String, String>, path: Option<&str>, has: impl Fn(&str) -> bool) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = shell
-        .iter()
-        .filter(|(k, _)| k.as_str() != "PATH" && !SESSION_VARS.contains(&k.as_str()) && !has(k))
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
+    let mut env: Vec<(String, String)> =
+        shell.iter().filter(|(k, _)| k.as_str() != "PATH" && !SESSION_VARS.contains(&k.as_str()) && !has(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
     if let Some(shell_path) = shell.get("PATH").filter(|p| !p.is_empty()) {
         let mut parts: Vec<&str> = vec![];
         for p in shell_path.split(':').chain(path.unwrap_or("").split(':')) {
@@ -99,11 +91,8 @@ pub(crate) async fn find_executables(names: &[String]) -> Vec<Option<String>> {
     let shell = shell_env().await.get("PATH").cloned().unwrap_or_default();
     let sep = if cfg!(windows) { ';' } else { ':' };
     let path = format!("{shell}{sep}{own}");
-    let exts: Vec<String> = if cfg!(windows) {
-        std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into()).split(';').map(str::to_string).collect()
-    } else {
-        vec![]
-    };
+    let exts: Vec<String> =
+        if cfg!(windows) { std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into()).split(';').map(str::to_string).collect() } else { vec![] };
     names.iter().map(|n| find_in_path(n, &path, sep, &exts, is_executable)).collect()
 }
 
@@ -114,9 +103,9 @@ fn find_in_path(name: &str, path: &str, sep: char, exts: &[String], exec: impl F
     }
     let candidates = std::iter::once(name.to_string()).chain(exts.iter().filter(|e| !e.is_empty()).map(|e| format!("{name}{e}")));
     let candidates: Vec<String> = candidates.collect();
-    path.split(sep).filter(|d| !d.is_empty()).find_map(|dir| {
-        candidates.iter().map(|c| std::path::Path::new(dir).join(c)).find(|p| exec(p)).map(|p| p.to_string_lossy().into_owned())
-    })
+    path.split(sep)
+        .filter(|d| !d.is_empty())
+        .find_map(|dir| candidates.iter().map(|c| std::path::Path::new(dir).join(c)).find(|p| exec(p)).map(|p| p.to_string_lossy().into_owned()))
 }
 
 #[cfg(unix)]

@@ -47,9 +47,7 @@ impl SecretStore for Keychain {
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
-        self.entry(account)?
-            .set_password(secret)
-            .map_err(|e| format!("Could not save the {} {account} in the keychain: {e}", self.noun))
+        self.entry(account)?.set_password(secret).map_err(|e| format!("Could not save the {} {account} in the keychain: {e}", self.noun))
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {

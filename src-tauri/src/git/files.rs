@@ -21,9 +21,7 @@ fn a(v: &[&str]) -> Vec<String> {
 /// `path` as a file of the working copy: relative, without `..`, and (after following symlinks) inside the repo.
 async fn worktree_file(repo: &str, path: &str) -> Res<PathBuf> {
     let rel = Path::new(path);
-    let plain = !path.is_empty()
-        && !path.chars().any(|c| c.is_control())
-        && rel.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+    let plain = !path.is_empty() && !path.chars().any(|c| c.is_control()) && rel.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
     if !plain {
         return Err(format!("{path}: not a path inside the repository"));
     }
@@ -55,10 +53,7 @@ impl GitService {
         )?;
         let gone: HashSet<&str> = split_z(&deleted).collect();
         let mut seen = HashSet::new();
-        let mut files: Vec<String> = split_z(&listed)
-            .filter(|p| !p.ends_with('/') && !gone.contains(p) && seen.insert(*p))
-            .map(String::from)
-            .collect();
+        let mut files: Vec<String> = split_z(&listed).filter(|p| !p.ends_with('/') && !gone.contains(p) && seen.insert(*p)).map(String::from).collect();
         files.sort_unstable();
         Ok(files)
     }

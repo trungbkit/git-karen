@@ -32,7 +32,8 @@ pub fn parse_merge_requests(list: &Value, viewer: Option<String>, r: &RepoRef) -
                 .filter(|m| m.is_object())
                 .map(|m| {
                     let author = s(&m["author"]["username"]);
-                    let reviewers: Vec<String> = m["reviewers"].as_array().map(|a| a.iter().filter_map(|u| u["username"].as_str().map(String::from)).collect()).unwrap_or_default();
+                    let reviewers: Vec<String> =
+                        m["reviewers"].as_array().map(|a| a.iter().filter_map(|u| u["username"].as_str().map(String::from)).collect()).unwrap_or_default();
                     let same_repo = m["source_project_id"] == m["target_project_id"];
                     PullRequest {
                         number: m["iid"].as_u64().unwrap_or(0),
@@ -89,7 +90,10 @@ pub async fn closed_merge_requests(api: &Api<'_>, r: &RepoRef, branches: &[Strin
 
 pub async fn members(api: &Api<'_>, r: &RepoRef) -> Result<Vec<String>, String> {
     let list = api.json("GET", &api.url(&format!("{}/members/all?per_page=100", project(r))), None).await?;
-    Ok(list.as_array().map(|a| a.iter().filter(|m| m["state"].as_str() != Some("blocked")).filter_map(|m| m["username"].as_str().map(String::from)).collect()).unwrap_or_default())
+    Ok(list
+        .as_array()
+        .map(|a| a.iter().filter(|m| m["state"].as_str() != Some("blocked")).filter_map(|m| m["username"].as_str().map(String::from)).collect())
+        .unwrap_or_default())
 }
 
 // ----------------------------------------------------------------------- CI
@@ -271,7 +275,8 @@ mod tests {
         let api = Api { provider: &p, token: "glpat".into(), env: &env, limits: &limits };
         let base = remote::resolve("https://gitlab.com/g/app.git", &[]).unwrap();
         let head = remote::resolve("https://gitlab.com/me/app.git", &[]).unwrap();
-        let input = CreatePrInput { base: "main".into(), head: "feat".into(), title: "T".into(), draft: true, reviewers: vec!["@alice".into()], ..Default::default() };
+        let input =
+            CreatePrInput { base: "main".into(), head: "feat".into(), title: "T".into(), draft: true, reviewers: vec!["@alice".into()], ..Default::default() };
         let mr = create_merge_request(&api, &base, &head, &input).await.unwrap();
         assert_eq!((mr.number, mr.existing, mr.warning.clone()), (9, false, None));
         let reqs = seen.lock().unwrap().clone();

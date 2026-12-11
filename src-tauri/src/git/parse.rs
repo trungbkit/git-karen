@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::types::{
-    BlameLine, BlamePrevious, Commit, CommitStats, DiffHunk, DiffLine, FileChange, FileDiff, ReflogEntry, Remote, Signature, Stash,
-    Submodule, WorkingStatus, Worktree, WorktreeChanges,
+    BlameLine, BlamePrevious, Commit, CommitStats, DiffHunk, DiffLine, FileChange, FileDiff, ReflogEntry, Remote, Signature, Stash, Submodule, WorkingStatus,
+    Worktree, WorktreeChanges,
 };
 
 pub const RS: &str = "\x1e";
@@ -243,14 +243,7 @@ pub fn parse_diff(out: &str) -> Vec<FileDiff> {
         if line.starts_with("@@") {
             let Some(m) = HUNK_RE.captures(line) else {
                 // combined diff hunks (@@@) are not supported for line staging
-                file.hunks.push(DiffHunk {
-                    header: line.into(),
-                    old_start: 0,
-                    old_lines: 0,
-                    new_start: 0,
-                    new_lines: 0,
-                    lines: vec![],
-                });
+                file.hunks.push(DiffHunk { header: line.into(), old_start: 0, old_lines: 0, new_start: 0, new_lines: 0, lines: vec![] });
                 in_hunk = true;
                 continue;
             };
@@ -365,14 +358,7 @@ pub fn parse_numstat_z(out: &str) -> HashMap<String, NumStat> {
             i += 2;
         }
         let binary = &m[1] == "-";
-        map.insert(
-            path,
-            NumStat {
-                additions: if binary { 0 } else { num(&m[1]) },
-                deletions: if binary { 0 } else { num(&m[2]) },
-                binary,
-            },
-        );
+        map.insert(path, NumStat { additions: if binary { 0 } else { num(&m[1]) }, deletions: if binary { 0 } else { num(&m[2]) }, binary });
     }
     map
 }
@@ -408,19 +394,10 @@ pub fn parse_reflog(out: &str) -> Vec<ReflogEntry> {
         }
         let f: Vec<&str> = rec.split(US).collect();
         let get = |i: usize| f.get(i).copied().unwrap_or("").trim();
-        let (name, date) = REFLOG_SELECTOR_RE
-            .captures(get(1))
-            .map_or(("HEAD".to_string(), 0), |m| (m[1].to_string(), num::<i64>(&m[2]) * 1000));
+        let (name, date) = REFLOG_SELECTOR_RE.captures(get(1)).map_or(("HEAD".to_string(), 0), |m| (m[1].to_string(), num::<i64>(&m[2]) * 1000));
         let (action, message) = get(2).split_once(": ").unwrap_or((get(2), ""));
         let index = res.len() as u32;
-        res.push(ReflogEntry {
-            index,
-            selector: format!("{name}@{{{index}}}"),
-            sha: get(0).into(),
-            action: action.into(),
-            message: message.into(),
-            date,
-        });
+        res.push(ReflogEntry { index, selector: format!("{name}@{{{index}}}"), sha: get(0).into(), action: action.into(), message: message.into(), date });
     }
     res
 }
@@ -536,10 +513,7 @@ pub fn parse_gitmodules(out: &str) -> HashMap<String, ModuleInfo> {
             by_name[idx].2 = Some(m[3].into());
         }
     }
-    by_name
-        .into_iter()
-        .filter_map(|(name, path, url)| path.map(|p| (p, ModuleInfo { name, url: url.unwrap_or_default() })))
-        .collect()
+    by_name.into_iter().filter_map(|(name, path, url)| path.map(|p| (p, ModuleInfo { name, url: url.unwrap_or_default() }))).collect()
 }
 
 /// Parses `git blame --porcelain`. Commit details (and `previous`) are printed only the first time a commit
@@ -556,13 +530,8 @@ pub fn parse_blame_porcelain(out: &str) -> Vec<BlameLine> {
     let mut res = Vec::new();
     // sha, line in the commit, line in the final file
     let mut cur: Option<(String, u32, u32)> = None;
-    let (mut author, mut date, mut summary, mut previous, mut path): (
-        Option<String>,
-        Option<i64>,
-        Option<String>,
-        Option<BlamePrevious>,
-        Option<String>,
-    ) = (None, None, None, None, None);
+    let (mut author, mut date, mut summary, mut previous, mut path): (Option<String>, Option<i64>, Option<String>, Option<BlamePrevious>, Option<String>) =
+        (None, None, None, None, None);
     for l in out.split('\n') {
         let Some((sha, orig_line, line)) = &cur else {
             if let Some(m) = BLAME_HEADER_RE.captures(l) {
@@ -707,9 +676,7 @@ mod tests {
     #[test]
     fn decorations_normalise_head_and_tags() {
         assert_eq!(
-            parse_decorations(
-                "HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main, refs/remotes/origin/HEAD, refs/stash"
-            ),
+            parse_decorations("HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main, refs/remotes/origin/HEAD, refs/stash"),
             vec!["refs/heads/main", "refs/tags/v1", "refs/remotes/origin/main"]
         );
         assert_eq!(parse_decorations("HEAD"), vec!["HEAD"]);
@@ -736,15 +703,9 @@ mod tests {
         assert_eq!((st.ahead, st.behind), (2, 1));
         assert_eq!(
             st.staged,
-            vec![
-                FileChange::new("staged.txt", "modified"),
-                FileChange { old_path: Some("old.txt".into()), ..FileChange::new("new.txt", "renamed") }
-            ]
+            vec![FileChange::new("staged.txt", "modified"), FileChange { old_path: Some("old.txt".into()), ..FileChange::new("new.txt", "renamed") }]
         );
-        assert_eq!(
-            st.unstaged,
-            vec![FileChange::new("dir/with space.txt", "modified"), FileChange::new("untracked.txt", "untracked")]
-        );
+        assert_eq!(st.unstaged, vec![FileChange::new("dir/with space.txt", "modified"), FileChange::new("untracked.txt", "untracked")]);
         assert_eq!(st.conflicted, vec![FileChange::new("conflict.txt", "conflicted")]);
     }
 
@@ -812,9 +773,7 @@ mod tests {
 
     #[test]
     fn worktree_porcelain_blocks() {
-        let wts = parse_worktrees(
-            "worktree /a\nHEAD abc\nbranch refs/heads/main\n\nworktree /b\nHEAD def\ndetached\nlocked reason\n\n",
-        );
+        let wts = parse_worktrees("worktree /a\nHEAD abc\nbranch refs/heads/main\n\nworktree /b\nHEAD def\ndetached\nlocked reason\n\n");
         assert_eq!(wts.len(), 2);
         assert_eq!((wts[0].path.as_str(), wts[0].is_main, wts[0].branch.as_deref()), ("/a", true, Some("main")));
         assert_eq!((wts[1].path.as_str(), wts[1].is_main, wts[1].detached, wts[1].locked), ("/b", false, true, true));
@@ -823,9 +782,7 @@ mod tests {
 
     #[test]
     fn log_records_and_messages() {
-        let out = format!(
-            "{RS}abc{US}p1 p2{US}A{US}a@x{US}10{US}C{US}c@x{US}20{US}HEAD -> refs/heads/main{US}subject\n\n  body line\n\n"
-        );
+        let out = format!("{RS}abc{US}p1 p2{US}A{US}a@x{US}10{US}C{US}c@x{US}20{US}HEAD -> refs/heads/main{US}subject\n\n  body line\n\n");
         let c = &parse_log(&out)[0];
         assert_eq!(c.parents, vec!["p1", "p2"]);
         assert_eq!((c.summary.as_str(), c.body.as_str()), ("subject", "body line"));
@@ -868,10 +825,7 @@ mod tests {
         .join("\n");
         let lines = parse_blame_porcelain(&out);
         let got: Vec<_> = lines.iter().map(|l| (l.line, l.orig_line, l.path.as_str(), l.content.as_str(), l.author.as_str())).collect();
-        assert_eq!(
-            got,
-            [(1, 1, "old name.txt", "one", "Ann"), (2, 2, "old name.txt", "two", "Ann"), (3, 2, "new\tname.txt", "THREE", "Bob")]
-        );
+        assert_eq!(got, [(1, 1, "old name.txt", "one", "Ann"), (2, 2, "old name.txt", "two", "Ann"), (3, 2, "new\tname.txt", "THREE", "Bob")]);
         assert_eq!(lines[0].previous, None);
         assert_eq!(lines[2].previous, Some(BlamePrevious { sha: a.clone(), path: "old name.txt".into() }));
         assert_eq!(lines[2].date, 20_000);

@@ -18,10 +18,7 @@ use crate::types::ChangeScope;
 
 // HEAD, refs and operation state: a change here may move the history. `index` only changes the status.
 static GIT_REFS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^(HEAD|refs(/.*)?|packed-refs|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-(merge|apply)(/.*)?|logs/refs/stash)$",
-    )
-    .unwrap()
+    Regex::new(r"^(HEAD|refs(/.*)?|packed-refs|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-(merge|apply)(/.*)?|logs/refs/stash)$").unwrap()
 });
 
 /// Paths kept per batch for the ignore check; a bigger batch is reported without filtering.
@@ -274,10 +271,7 @@ impl Worker {
                 Ok(r) => normalize(&r.to_string_lossy()),
                 Err(_) => continue,
             };
-            let skip = rel == ".git"
-                || rel.starts_with(".git/")
-                || rel.split('/').any(|c| c == "node_modules")
-                || self.cache.read().unwrap().covers(&rel);
+            let skip = rel == ".git" || rel.starts_with(".git/") || rel.split('/').any(|c| c == "node_modules") || self.cache.read().unwrap().covers(&rel);
             if skip {
                 continue;
             }
@@ -423,11 +417,7 @@ impl RepoWatcher {
 
 /// The notify callback: classifies each path and drops the ones the ignore cache covers, before they reach the
 /// debounce thread (so a build writing thousands of ignored files does not even delay a batch).
-fn event_handler(
-    base: PathBuf,
-    cache: Arc<RwLock<IgnoreCache>>,
-    tx: Sender<Msg>,
-) -> impl FnMut(notify::Result<notify::Event>) + Send + 'static {
+fn event_handler(base: PathBuf, cache: Arc<RwLock<IgnoreCache>>, tx: Sender<Msg>) -> impl FnMut(notify::Result<notify::Event>) + Send + 'static {
     move |res: notify::Result<notify::Event>| {
         let ev = match res {
             Ok(ev) => ev,

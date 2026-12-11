@@ -91,9 +91,7 @@ impl PtyManager {
         if self.sessions.lock().unwrap().contains_key(id) {
             return Err(format!("Terminal {id} already exists"));
         }
-        let pair = native_pty_system()
-            .openpty(PtySize { rows: rows.max(1), cols: cols.max(2), pixel_width: 0, pixel_height: 0 })
-            .map_err(|e| e.to_string())?;
+        let pair = native_pty_system().openpty(PtySize { rows: rows.max(1), cols: cols.max(2), pixel_width: 0, pixel_height: 0 }).map_err(|e| e.to_string())?;
         let (file, args) = default_shell();
         let mut cmd = CommandBuilder::new(file);
         cmd.args(args);

@@ -11,8 +11,9 @@ fn known_template(editor: &str) -> Option<&'static str> {
     Some(match name {
         "code" | "code-insiders" | "codium" | "vscodium" | "cursor" | "windsurf" | "positron" => "-g {file}:{line}",
         "subl" | "sublime_text" | "zed" | "atom" | "hx" | "helix" => "{file}:{line}",
-        "idea" | "idea64" | "webstorm" | "pycharm" | "phpstorm" | "goland" | "clion" | "rider" | "rubymine" | "rustrover"
-        | "studio" | "fleet" => "--line {line} {file}",
+        "idea" | "idea64" | "webstorm" | "pycharm" | "phpstorm" | "goland" | "clion" | "rider" | "rubymine" | "rustrover" | "studio" | "fleet" => {
+            "--line {line} {file}"
+        }
         "mate" => "-l {line} {file}",
         "vim" | "nvim" | "vi" | "gvim" | "mvim" | "emacs" | "emacsclient" | "nano" | "micro" | "kak" => "+{line} {file}",
         _ => return None,

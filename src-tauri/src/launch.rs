@@ -76,12 +76,7 @@ pub fn deliver(app: &AppHandle, reqs: Vec<OpenRequest>, create_window: fn(&AppHa
     }
     app.state::<Pending>().push(reqs);
     let windows = app.webview_windows();
-    let target = windows
-        .values()
-        .find(|w| w.is_focused().unwrap_or(false))
-        .or_else(|| windows.get("main"))
-        .or_else(|| windows.values().next())
-        .cloned();
+    let target = windows.values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| windows.get("main")).or_else(|| windows.values().next()).cloned();
     match target {
         Some(w) => {
             let _ = w.unminimize();
@@ -114,9 +109,7 @@ pub fn app_bundle(exe: &Path) -> Option<PathBuf> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
     let bundle = contents.parent()?;
-    let is_bundle = macos.file_name()? == "MacOS"
-        && contents.file_name()? == "Contents"
-        && bundle.extension().is_some_and(|e| e == "app");
+    let is_bundle = macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && bundle.extension().is_some_and(|e| e == "app");
     is_bundle.then(|| bundle.to_path_buf())
 }
 
@@ -162,12 +155,7 @@ fn cli_link(home: &Path) -> PathBuf {
 fn manual_command(script: &Path, link: &Path) -> String {
     let dir = link.parent().unwrap_or(Path::new("/"));
     let sudo = if cfg!(target_os = "macos") { "sudo " } else { "" };
-    format!(
-        "{sudo}mkdir -p {} && {sudo}ln -sf {} {}",
-        sh_quote(&dir.to_string_lossy()),
-        sh_quote(&script.to_string_lossy()),
-        sh_quote(&link.to_string_lossy())
-    )
+    format!("{sudo}mkdir -p {} && {sudo}ln -sf {} {}", sh_quote(&dir.to_string_lossy()), sh_quote(&script.to_string_lossy()), sh_quote(&link.to_string_lossy()))
 }
 
 pub fn status_at(script: &Path, link: &Path) -> CliStatus {

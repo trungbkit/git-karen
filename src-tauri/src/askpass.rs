@@ -107,11 +107,8 @@ pub struct Session {
 impl Session {
     pub fn env(&self) -> Vec<(String, String)> {
         let exe = self.inner.exe.to_string_lossy().into_owned();
-        let mut env = vec![
-            ("GIT_ASKPASS".to_string(), exe.clone()),
-            (ENV_ADDR.to_string(), self.inner.addr.clone()),
-            (ENV_TOKEN.to_string(), self.token.clone()),
-        ];
+        let mut env =
+            vec![("GIT_ASKPASS".to_string(), exe.clone()), (ENV_ADDR.to_string(), self.inner.addr.clone()), (ENV_TOKEN.to_string(), self.token.clone())];
         if self.inner.ssh_askpass {
             env.push(("SSH_ASKPASS".into(), exe));
             env.push(("SSH_ASKPASS_REQUIRE".into(), "force".into()));

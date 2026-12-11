@@ -2,9 +2,9 @@
 // (trying the configuration, reading a commit's signature) and the changes against HEAD that a split commit groups.
 use std::path::{Path, PathBuf};
 
+use super::args::{config_key, rev_arg};
 use super::exec::{git, Opts};
 use super::parse::{parse_diff, US};
-use super::args::{config_key, rev_arg};
 use super::service::{GitService, Res};
 use crate::types::*;
 
@@ -160,16 +160,7 @@ mod tests {
 
     #[test]
     fn authors_are_grouped_by_email_and_ordered_by_commits() {
-        let out = [
-            "Ann\x1fann@x.io",
-            "Bob\x1fbob@x.io",
-            "Ann Old\x1fANN@x.io",
-            "Cat\x1fcat@x.io",
-            "Bob\x1fbob@x.io",
-            "nobody\x1f",
-            "garbage line",
-        ]
-        .join("\n");
+        let out = ["Ann\x1fann@x.io", "Bob\x1fbob@x.io", "Ann Old\x1fANN@x.io", "Cat\x1fcat@x.io", "Bob\x1fbob@x.io", "nobody\x1f", "garbage line"].join("\n");
         let authors = parse_authors(&out);
         let got: Vec<(&str, &str, u32)> = authors.iter().map(|x| (x.name.as_str(), x.email.as_str(), x.commits)).collect();
         assert_eq!(got, [("Ann", "ann@x.io", 2), ("Bob", "bob@x.io", 2), ("Cat", "cat@x.io", 1)]);
@@ -178,7 +169,9 @@ mod tests {
 
     #[test]
     fn signature_format_comes_from_the_commit_header() {
-        let commit = |sig: &str| format!("tree abc\nparent def\nauthor A <a@x> 1 +0000\ncommitter A <a@x> 1 +0000\n{sig}\nmessage gpgsig -----BEGIN SSH SIGNATURE-----\n");
+        let commit = |sig: &str| {
+            format!("tree abc\nparent def\nauthor A <a@x> 1 +0000\ncommitter A <a@x> 1 +0000\n{sig}\nmessage gpgsig -----BEGIN SSH SIGNATURE-----\n")
+        };
         assert_eq!(signature_format(&commit("gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n")), Some("openpgp"));
         assert_eq!(signature_format(&commit("gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n")), Some("ssh"));
         assert_eq!(signature_format(&commit("gpgsig-sha256 -----BEGIN SIGNED MESSAGE-----\n")), Some("x509"));
