@@ -5,6 +5,7 @@ import { confirm, prompt, validateRefName } from '../ui/dialogs'
 import type { MenuItem } from '../ui/ContextMenu'
 import { commitsBetween, isAncestor } from '../graph/layout'
 import { shortSha } from '../util/format'
+import { logLimit, parseDeepen } from '../state/logPaging'
 import { branchWorktreeItems, createWorktree, openWorktree, worktreeForBranch } from './worktreeActions'
 import { offerUndo, runRestorable } from './undo'
 import { deleteBranchImpact, forcePushImpact, moveBranchImpact, resetImpact } from './impact'
@@ -123,6 +124,34 @@ export async function fetchAll() {
     noteFetched(repo, before)
     void refreshCleanupHint(repo)
   }
+}
+
+/** Download older history into a shallow clone: `deepen` more commits behind its edge, or all of it (null). */
+export async function fetchHistory(deepen: number | null, path?: string): Promise<boolean> {
+  const repo = path ?? store().activeTab
+  const label = deepen === null ? 'Fetching the full history' : `Fetching ${deepen.toLocaleString()} more commit${deepen === 1 ? '' : 's'}`
+  const ok = await store().run(label, (r) => git().fetchHistory(r, null, deepen), { repo })
+  // the commits now reachable lie past the loaded page: load them, so the graph grows where the user is looking
+  if (ok && deepen !== null) await store().loadMoreCommits(repo, logLimit(store().prefs.commitLimit, store().repos[repo]?.logLimit) + deepen)
+  return ok
+}
+
+/** Ask how much older history to download (menu, command palette, status bar). */
+export async function fetchMoreHistory(): Promise<void> {
+  const tab = store().repos[store().activeTab]
+  if (!tab) return
+  if (tab.status && !tab.status.shallow) {
+    store().toast({ kind: 'info', title: 'The whole history is here', message: 'This repository is not a shallow clone.' })
+    return
+  }
+  const res = await prompt({
+    title: 'Fetch more history',
+    message: 'This is a shallow clone: its history stops at the oldest commits downloaded. Fetch more commits behind them, or “all” for the full history.',
+    fields: [{ name: 'count', label: 'Commits to fetch', initial: '100', validate: (v) => (parseDeepen(v) === undefined ? 'A number from 1 to 1,000,000, or “all”' : null) }],
+    confirmLabel: 'Fetch'
+  })
+  const deepen = res ? parseDeepen(res.count) : undefined
+  if (deepen !== undefined) await fetchHistory(deepen)
 }
 
 export type PullMode = 'ff' | 'ff-only' | 'rebase'

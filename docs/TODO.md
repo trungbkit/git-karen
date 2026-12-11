@@ -1,7 +1,6 @@
 # Open work
 
 ## Not built yet
-- Sparse checkout and shallow clone options.
 - Bitbucket and Azure DevOps APIs (today they only get remote detection and web links).
 - Virtualised left panel for repositories with thousands of branches.
 
@@ -31,6 +30,7 @@ Each feature below has unit or integration tests, but nobody has clicked through
 - Drag and drop of files and folders, the "behind" banner after auto-fetch, branch prefix suggestions.
 - Themes (Nord, Solarized, custom accent, following the system theme), compact density, skeletons, progress bars, error toasts with action buttons, focus rings, `prefers-reduced-motion`.
 - Clone progress with a large repository.
+- Shallow clone and sparse checkout: clone a large GitHub repository with History › Last 1 commit (progress, Stop clone); the graph shows the cut-off lane and the footer reads "History is shallow"; Fetch 100 more, then Fetch full history (the footer becomes "Beginning of history", the status bar's Shallow goes away). Auto-fetch on a shallow clone keeps it shallow. Clone with "Only these folders" (two folders): only they and the top-level files are on disk, the status bar reads "Sparse checkout: 2 folders"; Repository › Sparse Checkout… adds a folder, then turns it off; with uncommitted changes in a folder being removed, the warning lists them. A repository with submodules cloned shallow. "Only this branch" with a branch name, and History › Since a date. Compare view and the "behind" banner on a shallow clone show "may be incomplete".
 - Clean up merged branches on a repository that uses squash merges: squash-merged branches turn ticked as the checks come in, protected branches never show, and deleting the checked-out branch switches to the base first. Group checkboxes and shift-click ranges, the list of commits not in the base, the base and remote choice kept per repo, and the "to clean up" badge on Local appearing after a fetch and going away once the dialog was opened. A local branch as the base (and a repository without remotes), and the `merged in #123` / `#123 closed` labels on upstream-deleted branches with a GitHub and a GitLab token.
 
 ## Measurements still to take

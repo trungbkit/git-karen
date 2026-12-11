@@ -431,7 +431,7 @@ async fn works_with_remotes_fetch_checkout_remote_push_pull() {
     assert_eq!((origin_main.kind, origin_main.remote.as_deref()), ("remote", Some("origin")));
 
     let (_cd, clone) = temp_dir("karen-clone-");
-    let info = svc.clone_repo(&remote, &join(&clone, "copy").to_string_lossy()).await.unwrap();
+    let info = svc.clone_repo(&remote, &join(&clone, "copy").to_string_lossy(), CloneOptions::default()).await.unwrap();
     let copy = info.path.as_str();
     commit_file(copy, "b", "b\n", "b from clone").await;
     svc.create_branch(copy, "topic", None, true).await.unwrap();
@@ -478,7 +478,7 @@ async fn streams_clone_fetch_and_push_progress_with_percentages() {
     // file:// goes through the pack protocol (a plain local path would just hard-link the objects)
     let (_cd, clone) = temp_dir("karen-clone-");
     let dest = join(&clone, "copy").to_string_lossy().into_owned();
-    let copy = svc.clone_repo(&format!("file://{remote}"), &dest).await.unwrap().path;
+    let copy = svc.clone_repo(&format!("file://{remote}"), &dest, CloneOptions::default()).await.unwrap().path;
     commit_file(&repo, "g", "g\n", "g").await;
     plain.push(&repo, PushOptions::default()).await.unwrap();
     svc.fetch(&copy, None, false, false).await.unwrap();
@@ -1442,7 +1442,7 @@ async fn a_cancelled_clone_leaves_no_folder_behind() {
     let dest = join(&parent, "copy").to_string_lossy().into_owned();
     let task = {
         let (svc, dest) = (svc.clone(), dest.clone());
-        tokio::spawn(async move { svc.clone_repo(HANGING_REMOTE, &dest).await })
+        tokio::spawn(async move { svc.clone_repo(HANGING_REMOTE, &dest, CloneOptions::default()).await })
     };
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(svc.cancel_operation(&dest));
@@ -1472,4 +1472,98 @@ async fn lists_and_reads_working_copy_files() {
     assert!(binary.binary && binary.text.is_none() && binary.size == 7);
     assert!(svc.read_file(&repo, "src").await.is_err());
     assert!(svc.read_file(&repo, "../outside").await.is_err());
+}
+
+// ---------------------------------------------------------------------- shallow and sparse
+
+/// A source repository of `n` commits on main (one folder each, `d0/x` …) and a branch `side` off the first one.
+async fn history_source(n: usize) -> (GitService, TempDir, String) {
+    let (svc, dir, repo) = setup().await;
+    commit_file(&repo, "top.txt", "top\n", "c0").await;
+    sh(&repo, &["branch", "side"]).await;
+    for i in 1..n {
+        commit_file(&repo, &format!("d{i}/x"), &format!("{i}\n"), &format!("c{i}")).await;
+    }
+    (svc, dir, repo)
+}
+
+#[tokio::test]
+async fn shallow_clone_marks_the_boundary_and_fetches_more_history() {
+    let (svc, _d, source) = history_source(6).await;
+    let (_cd, parent) = temp_dir("karen-clone-");
+    let dest = join(&parent, "copy").to_string_lossy().into_owned();
+    // file:// goes through the pack protocol, where --depth applies (a local path ignores it)
+    let opts = CloneOptions { depth: Some(2), ..Default::default() };
+    let copy = svc.clone_repo(&format!("file://{source}"), &dest, opts).await.unwrap().path;
+    let copy = copy.as_str();
+
+    let st = svc.status(copy).await.unwrap();
+    assert!(st.shallow && st.sparse.is_none());
+    let log = svc.log(copy, all_false()).await.unwrap();
+    assert_eq!(summaries(&log), ["c5", "c4"]);
+    assert!(log[1].grafted && log[1].parents.is_empty() && !log[0].grafted);
+    assert!(!log[1].refs.iter().any(|r| r == "grafted"));
+    // every branch is cloned, each cut to the depth
+    assert!(svc.refs(copy).await.unwrap().iter().any(|r| r.full_name == "refs/remotes/origin/side"));
+
+    // a new commit upstream, fetched: still shallow
+    commit_file(&source, "late", "late\n", "c6").await;
+    svc.fetch(copy, None, false, false).await.unwrap();
+    assert!(svc.status(copy).await.unwrap().shallow);
+
+    svc.fetch_history(copy, None, Some(2)).await.unwrap();
+    let log = svc.log(copy, all_false()).await.unwrap();
+    assert_eq!(summaries(&log), ["c5", "c4", "c3", "c2"]);
+    assert!(log[3].grafted);
+
+    svc.fetch_history(copy, Some("origin".into()), None).await.unwrap();
+    assert!(!svc.status(copy).await.unwrap().shallow);
+    let log = svc.log(copy, all_false()).await.unwrap();
+    assert_eq!(log.len(), 6);
+    assert!(log.iter().all(|c| !c.grafted));
+    // nothing more to fetch is not an error
+    svc.fetch_history(copy, None, None).await.unwrap();
+}
+
+#[tokio::test]
+async fn single_branch_shallow_clone_since_a_date() {
+    let (svc, _d, source) = history_source(3).await;
+    sh(&source, &["checkout", "-q", "side"]).await;
+    let (_cd, parent) = temp_dir("karen-clone-");
+    let dest = join(&parent, "copy").to_string_lossy().into_owned();
+    let opts = CloneOptions { shallow_since: Some("2000-01-01".into()), single_branch: Some(true), branch: Some("main".into()), ..Default::default() };
+    let copy = svc.clone_repo(&format!("file://{source}"), &dest, opts).await.unwrap().path;
+    assert_eq!(svc.status(&copy).await.unwrap().branch.as_deref(), Some("main"));
+    let remotes: Vec<String> = svc.refs(&copy).await.unwrap().into_iter().filter(|r| r.kind == "remote").map(|r| r.name).collect();
+    assert_eq!(remotes, ["origin/main"]);
+}
+
+#[tokio::test]
+async fn sparse_clone_checks_out_only_the_folders_asked_for() {
+    let (svc, _d, source) = history_source(4).await;
+    let (_cd, parent) = temp_dir("karen-clone-");
+    let dest = join(&parent, "copy").to_string_lossy().into_owned();
+    let opts = CloneOptions { sparse: Some(strs(&["d1", "d3/"])), ..Default::default() };
+    let copy = svc.clone_repo(&format!("file://{source}"), &dest, opts).await.unwrap().path;
+    let copy = copy.as_str();
+    assert!(exists(copy, "top.txt") && exists(copy, "d1/x") && exists(copy, "d3/x") && !exists(copy, "d2/x"));
+    assert_eq!(svc.status(copy).await.unwrap().sparse, Some(SparseState { cone: true, paths: strs(&["d1", "d3"]) }));
+    assert_eq!(svc.tree_folders(copy).await.unwrap(), ["d1", "d2", "d3"]);
+
+    svc.sparse_checkout(copy, "add", strs(&["d2"])).await.unwrap();
+    assert!(exists(copy, "d2/x"));
+    svc.sparse_checkout(copy, "set", strs(&["d2"])).await.unwrap();
+    assert!(!exists(copy, "d1/x") && exists(copy, "d2/x"));
+    assert_eq!(svc.status(copy).await.unwrap().sparse.unwrap().paths, ["d2"]);
+    svc.sparse_checkout(copy, "disable", vec![]).await.unwrap();
+    assert!(exists(copy, "d1/x") && exists(copy, "d3/x"));
+    assert_eq!(svc.status(copy).await.unwrap().sparse, None);
+    assert_eq!(svc.sparse_checkout(copy, "set", vec![]).await.unwrap_err(), "Choose at least one folder");
+    assert!(svc.sparse_checkout(copy, "init", strs(&["d1"])).await.is_err());
+
+    // on an ordinary repository
+    let (plain, _pd, repo) = setup().await;
+    assert!(plain.tree_folders(&repo).await.unwrap().is_empty(), "no commit yet");
+    assert_eq!(plain.status(&repo).await.unwrap().sparse, None);
+    assert!(!plain.status(&repo).await.unwrap().shallow);
 }

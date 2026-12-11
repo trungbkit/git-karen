@@ -46,7 +46,7 @@ export interface GraphRow {
   /** Edge cells indexed by column (sparse) */
   edges: (EdgeCell | undefined)[]
   isMerge: boolean
-  /** True if some parent was not part of the loaded commits (history truncated) */
+  /** True if some parent was not part of the loaded commits, or was never downloaded (a shallow clone's grafted commit) */
   truncated: boolean
   /** Number of columns spanned by this row (node and edges) */
   width: number
@@ -194,7 +194,7 @@ export function computeLayout(nodes: GraphNode[], opts: LayoutOptions = {}): Gra
       column,
       edges,
       isMerge: node.kind === 'commit' && parents.length > 1,
-      truncated: parents.length < node.parents.length,
+      truncated: parents.length < node.parents.length || node.commit?.grafted === true,
       width
     })
     prev = edges

@@ -15,7 +15,7 @@ export const GIT_METHODS: Record<keyof GitApi, true> = {
   renameBranch: true, moveBranch: true, checkout: true, checkoutRemote: true, setUpstream: true, createTag: true, deleteTag: true,
   pushTag: true, deleteRemoteTag: true, merge: true, rebase: true, interactiveRebase: true, cherryPick: true,
   revert: true, reset: true, continueOperation: true, abortOperation: true, skipOperation: true, stashSave: true,
-  stashApply: true, stashPop: true, stashDrop: true, fetch: true, pull: true, push: true, addRemote: true,
+  stashApply: true, stashPop: true, stashDrop: true, fetch: true, fetchHistory: true, sparseCheckout: true, treeFolders: true, pull: true, push: true, addRemote: true,
   removeRemote: true, editRemote: true, submoduleUpdate: true, submoduleAdd: true, worktreeAdd: true,
   worktreeRemove: true, worktreeLock: true, worktreePrune: true, getConfig: true, setConfig: true,
   gitflowInit: true, gitflowConfig: true, gitflowStart: true, gitflowFinish: true, lfsInstalled: true,

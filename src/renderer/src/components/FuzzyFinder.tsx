@@ -17,7 +17,7 @@ interface PaletteItem {
   run(): void
 }
 
-const COMMAND_LABELS: { command: string; label: string; icon: IconName; needsRepo?: boolean }[] = [
+const COMMAND_LABELS: { command: string; label: string; icon: IconName; needsRepo?: boolean; when?(repo: RepoTab): boolean }[] = [
   { command: COMMANDS.fetch, label: 'Fetch all remotes', icon: 'fetch', needsRepo: true },
   { command: COMMANDS.pull, label: 'Pull', icon: 'pull', needsRepo: true },
   { command: COMMANDS.pullRebase, label: 'Pull (rebase)', icon: 'pull', needsRepo: true },
@@ -41,6 +41,8 @@ const COMMAND_LABELS: { command: string; label: string; icon: IconName; needsRep
   { command: COMMANDS.undo, label: 'Undo last destructive action', icon: 'undo', needsRepo: true },
   { command: COMMANDS.showReflog, label: 'Recovery / reflog', icon: 'undo', needsRepo: true },
   { command: COMMANDS.cleanupBranches, label: 'Clean up merged branches…', icon: 'branch', needsRepo: true },
+  { command: COMMANDS.fetchHistory, label: 'Fetch more history…', icon: 'history', needsRepo: true, when: (r) => r.status?.shallow === true },
+  { command: COMMANDS.sparseCheckout, label: 'Sparse checkout…', icon: 'tree', needsRepo: true },
   { command: COMMANDS.compareWithDefault, label: 'Compare current branch with default branch', icon: 'compare', needsRepo: true },
   { command: COMMANDS.openInEditor, label: 'Open repository in external editor', icon: 'external', needsRepo: true },
   { command: COMMANDS.openTerminal, label: 'Open terminal', icon: 'terminal', needsRepo: true },
@@ -65,7 +67,7 @@ const COMMAND_LABELS: { command: string; label: string; icon: IconName; needsRep
 ]
 
 function commandItems(repo: RepoTab | null): PaletteItem[] {
-  const items: PaletteItem[] = COMMAND_LABELS.filter((c) => !c.needsRepo || repo).map((c) => ({
+  const items: PaletteItem[] = COMMAND_LABELS.filter((c) => (!c.needsRepo || repo) && (!c.when || (repo && c.when(repo)))).map((c) => ({
     id: c.command,
     label: c.label,
     detail: shortcutFor(c.command),

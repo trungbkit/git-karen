@@ -112,6 +112,11 @@ export function CompareView({ repo, from, to }: { repo: RepoTab; from: string; t
             <span>
               <b>{to}</b> is {data.aheadCount} {data.aheadCount === 1 ? 'commit' : 'commits'} ahead and {data.behindCount} behind <b>{from}</b>
             </span>
+            {repo.status?.shallow && (
+              <span className="muted" title="The merge base may lie in history this shallow clone has not downloaded">
+                may be incomplete (shallow clone)
+              </span>
+            )}
             {data.mergeBase ? (
               <span className="muted">
                 merge base{' '}

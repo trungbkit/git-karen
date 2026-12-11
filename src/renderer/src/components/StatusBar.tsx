@@ -2,7 +2,7 @@ import type { RepoTab } from '../state/store'
 import { useStore } from '../state/store'
 import { Icon } from '../ui/Icon'
 import { confirm } from '../ui/dialogs'
-import { pull, pushCurrent } from '../actions/refActions'
+import { fetchMoreHistory, pull, pushCurrent } from '../actions/refActions'
 import { shortcutFor } from '../keybindings'
 import { COMMANDS } from '@shared/commands'
 import { BusyProgress } from '../ui/Progress'
@@ -64,6 +64,21 @@ export function StatusBar({ repo }: { repo: RepoTab | null }) {
         <span className="sb-item danger">
           <Icon name="warning" size={12} /> {st.conflicted.length} conflicted
         </span>
+      )}
+      {st?.shallow && (
+        <button className="sb-item sb-link muted" disabled={!idle} title="Shallow clone: older history was not downloaded. Click to fetch more." onClick={() => void fetchMoreHistory()}>
+          <Icon name="history" size={12} /> Shallow
+        </button>
+      )}
+      {st?.sparse && (
+        <button
+          className="sb-item sb-link muted"
+          title={`Only part of the tree is checked out:\n${st.sparse.paths.slice(0, 12).join('\n')}${st.sparse.paths.length > 12 ? '\n…' : ''}\nClick to change.`}
+          onClick={() => useStore.getState().setModal({ kind: 'sparseCheckout' })}
+        >
+          <Icon name="tree" size={12} /> Sparse checkout: {st.sparse.paths.length} {st.sparse.cone ? 'folder' : 'pattern'}
+          {st.sparse.paths.length === 1 ? '' : 's'}
+        </button>
       )}
       {op && (
         <span className="sb-op">

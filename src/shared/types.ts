@@ -20,6 +20,8 @@ export interface Commit {
   body: string
   /** Ref names pointing at this commit, e.g. "refs/heads/main", "refs/tags/v1" */
   refs: string[]
+  /** At the edge of a shallow clone: its parents were not downloaded (git reports none) */
+  grafted?: boolean
 }
 
 export type RefType = 'local' | 'remote' | 'tag' | 'stash' | 'head'
@@ -127,6 +129,32 @@ export interface WorkingStatus {
   conflicted: FileChange[]
   /** In-progress operation, if any */
   operation: RepoOperation | null
+  /** A shallow clone: the history stops at grafted commits (`Commit.grafted`) */
+  shallow: boolean
+  /** Only part of the tree is checked out; null when sparse checkout is off */
+  sparse: SparseState | null
+}
+
+export interface SparseState {
+  /** Cone mode: `paths` are folders. Otherwise they are gitignore-style patterns. */
+  cone: boolean
+  paths: string[]
+}
+
+/** What `clone` downloads and checks out. Empty: everything. */
+export interface CloneOptions {
+  /** Only the newest N commits of each branch (1 to 1,000,000) */
+  depth?: number
+  /** Only commits since this date, YYYY-MM-DD */
+  shallowSince?: string
+  /** Fetch one branch only (`branch`, or the remote's default) */
+  singleBranch?: boolean
+  /** The branch to check out; default: the remote's default branch */
+  branch?: string
+  /** Check out only these folders (sparse checkout, cone mode) */
+  sparse?: string[]
+  /** Download file contents when first needed (`--filter=blob:none`); implied by `sparse` */
+  blobless?: boolean
 }
 
 export type RepoOperation = 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect'
@@ -722,7 +750,7 @@ export interface GitApi {
   // repository lifecycle
   open(path: string): Promise<RepoInfo>
   init(path: string, defaultBranch?: string): Promise<RepoInfo>
-  clone(url: string, dest: string): Promise<RepoInfo>
+  clone(url: string, dest: string, opts?: CloneOptions): Promise<RepoInfo>
 
   // reading
   log(repo: string, opts?: LogOptions): Promise<Commit[]>
@@ -829,6 +857,12 @@ export interface GitApi {
   /** `background`: an automatic fetch, stopped when it prints nothing for 90 s (a hung connection) */
   fetch(repo: string, remote?: string, prune?: boolean, background?: boolean): Promise<void>
   pull(repo: string, mode?: 'ff' | 'ff-only' | 'rebase'): Promise<void>
+  /** Shallow clones: fetch `deepen` more commits behind the history's edge, or all of it (null). Default remote when null. */
+  fetchHistory(repo: string, remote: string | null, deepen: number | null): Promise<void>
+  /** `set` replaces the checked-out folders (turning sparse checkout on), `add` adds some, `disable` checks out everything. Cone mode. */
+  sparseCheckout(repo: string, action: 'set' | 'add' | 'disable', paths: string[]): Promise<void>
+  /** Every folder in HEAD's tree, sorted, including those a sparse checkout leaves out */
+  treeFolders(repo: string): Promise<string[]>
   push(repo: string, opts?: { remote?: string; branch?: string; force?: boolean; setUpstream?: boolean }): Promise<void>
   addRemote(repo: string, name: string, url: string): Promise<void>
   removeRemote(repo: string, name: string): Promise<void>

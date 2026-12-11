@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { COMMANDS } from '@shared/commands'
 import { isSpecialTab, useStore, WELCOME_TAB } from './state/store'
-import { fetchAll, pull, pushCurrent, createBranchAt, stashChanges, popStash, currentBranch } from './actions/refActions'
+import { fetchAll, fetchMoreHistory, pull, pushCurrent, createBranchAt, stashChanges, popStash, currentBranch } from './actions/refActions'
 import { defaultBranch, openCompare } from './actions/compareActions'
 import { focusGraphFilter, moveGraphSelection } from './graph/nav'
 import { newSession, setTerminalShortcuts, toggleTerminal } from './state/terminals'
@@ -211,6 +211,10 @@ export function dispatch(command: string): void {
       return s.setCenter(repo.center.kind === 'reflog' ? { kind: 'graph' } : { kind: 'reflog' })
     case COMMANDS.cleanupBranches:
       return s.setModal({ kind: 'cleanupBranches' })
+    case COMMANDS.fetchHistory:
+      return void fetchMoreHistory()
+    case COMMANDS.sparseCheckout:
+      return s.setModal({ kind: 'sparseCheckout' })
     case COMMANDS.compareWithDefault: {
       const def = defaultBranch(repo)
       const current = currentBranch(repo) ?? repo.status?.headSha ?? null

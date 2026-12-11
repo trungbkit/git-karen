@@ -36,6 +36,7 @@ Most Git clients show you history. Karen is also where the work happens:
 
 #### Repositories
 - Open, clone (with progress) and init repositories; several repositories open at once in tabs
+- Partial clones for big repositories: only recent history (last N commits or since a date), one branch, file contents on demand, or only some folders (sparse checkout); fetch more history later from the end of the graph, and change the checked-out folders from Repository › Sparse Checkout…
 - Welcome screen with recent and favourite repositories, and discovery of repositories in chosen folders
 - Workspaces: named groups of repositories with branch, ahead/behind and change counts for each
 - `karen [path]` command line tool, `karen://` links, and drag and drop of folders onto the window
@@ -55,7 +56,7 @@ Most Git clients show you history. Karen is also where the work happens:
 
 #### Commit graph
 - Virtualised commit graph with its own lane layout, in a rich (avatars) or compact style
-- Older commits load as you scroll to the end, down to the first commit; picking a branch whose tip is further back loads up to it
+- Older commits load as you scroll to the end, down to the first commit; picking a branch whose tip is further back loads up to it. In a shallow clone the graph shows where the downloaded history stops
 - Optional author, date, SHA, changes and description columns, with resizable widths
 - Search by message, author or SHA, plus `path:` and `content:` filters that search the history
 - Hide or solo branches, and save the result as named view presets
@@ -152,7 +153,7 @@ Karen has no account, telemetry or crash reporting. Apart from what `git` itself
 
 | What | Sent where | When | Turn it off |
 |---|---|---|---|
-| Fetch, pull, push, clone | Your remotes, through `git` | When you run them, and auto-fetch every minute by default | Preferences → General → Auto-fetch interval `0` |
+| Fetch, pull, push, clone | Your remotes, through `git` | When you run them (including fetching more history of a shallow clone), and auto-fetch every minute by default. In a clone made with *Download file contents on demand* or *Only these folders*, git also downloads file contents the first time something needs them | Preferences → General → Auto-fetch interval `0` |
 | Author avatars | A SHA-256 hash of each author's email to Gravatar; GitHub `noreply` addresses load from `avatars.githubusercontent.com`; for GitHub repositories you have connected, commit SHAs to GitHub's API to find the author's account | When commits with those authors are on screen | Preferences → UI customization → *Show author avatars* (initials are shown instead) |
 | Hosting | The GitHub or GitLab API of the repository's host, with your token or the GitHub CLI's | Only for hosts you connect in Preferences → Integrations: pull requests, CI status, issues and Actions, polled while the window is visible | Disconnect the host |
 | AI | The provider you configured (or the base URL you set): the diff, commit messages, conflicting files or pull request diff the feature needs, plus your instructions | Only when you run an AI action, and a tiny request to check a key when you save it | Leave AI unconfigured |

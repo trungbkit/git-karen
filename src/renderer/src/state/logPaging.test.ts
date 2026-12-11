@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOAD_AHEAD_ROWS, logLimit, nextPageLimit, reachedEnd, revealLimits, shouldLoadMore, type LoadMoreState } from './logPaging'
+import { LOAD_AHEAD_ROWS, logLimit, nextPageLimit, parseDeepen, reachedEnd, revealLimits, shouldLoadMore, type LoadMoreState } from './logPaging'
 
 describe('log limits', () => {
   it('loads the first page until the user asks for more', () => {
@@ -59,5 +59,17 @@ describe('shouldLoadMore', () => {
   it('does not keep loading when the last page added no visible row', () => {
     expect(shouldLoadMore({ ...base, rowsAtLastLoad: 2000 })).toBe(false)
     expect(shouldLoadMore({ ...base, rowCount: 2400, lastVisible: 2400, rowsAtLastLoad: 2000 })).toBe(true)
+  })
+})
+
+describe('parseDeepen', () => {
+  it('reads a count of commits or the full history', () => {
+    expect(parseDeepen(' 250 ')).toBe(250)
+    expect(parseDeepen('1,000')).toBe(1000)
+    expect(parseDeepen('All')).toBeNull()
+    expect(parseDeepen('full')).toBeNull()
+  })
+  it('rejects anything else', () => {
+    for (const bad of ['', '0', '-5', '2.5', '1e3', '1000001', 'some']) expect(parseDeepen(bad), bad).toBeUndefined()
   })
 })

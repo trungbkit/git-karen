@@ -11,6 +11,7 @@ import {
   copyText,
   createBranchAt,
   createTagAt,
+  fetchMoreHistory,
   refMenuItems,
   remoteBranchName,
   remoteMenuItems,
@@ -49,10 +50,12 @@ async function revealRef(repo: RepoTab, ref: Ref) {
     if (await s.loadCommitsUntil(ref.sha, repo.path)) return void revealSoon()
     const tab = useStore.getState().repos[repo.path]
     if (!tab || tab.historyComplete) return
+    const shallow = tab.status?.shallow === true
     s.toast({
       kind: 'info',
       title: `${ref.name} is not in the graph`,
-      message: `Its commit is older than the ${tab.commits.length.toLocaleString()} newest commits.`
+      message: `Its commit is older than the ${tab.commits.length.toLocaleString()} newest commits.${shallow ? ' This is a shallow clone: some older history may not be downloaded yet.' : ''}`,
+      ...(shallow ? { action: { label: 'Fetch more history…', run: () => void fetchMoreHistory() } } : {})
     })
     return
   }

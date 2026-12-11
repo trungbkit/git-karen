@@ -39,7 +39,6 @@ Cỡ: S = dưới nửa ngày, M = một đến hai ngày, L = nhiều ngày. C�
 |---|---|---|
 | T1. Biểu tượng trên menu bar macOS | M | Chỉ macOS (mặc định) hay cả Windows/Linux; bật mặc định hay không |
 | V1. Left panel ảo hóa | M | |
-| S1. Shallow clone, sparse checkout, tải thêm lịch sử | L | |
 | N1. Lệnh Git bằng ngôn ngữ tự nhiên trong command palette | L | Những thao tác AI được phép đề xuất (mặc định: chỉ thao tác local, không push) |
 
 Làm theo thứ tự trong bảng: từ ít rủi ro đến nhiều rủi ro, và mục sau dùng lại được kinh nghiệm của mục trước. Các mục độc lập về logic nhưng cùng sửa vài file dùng chung (`types.ts`, `gitMethods.ts`, `service.rs`, `keybindings.ts`, `PreferencesModal.tsx`, `README.md`). Có thể làm song song trong các worktree riêng, nhưng merge lần lượt và rebase nhánh sau lên `main` mới nhất trước khi merge.
@@ -158,76 +157,6 @@ Làm theo thứ tự trong bảng: từ ít rủi ro đến nhiều rủi ro, v�
 8. **Tài liệu:** gỡ "Virtualised left panel…" khỏi TODO "Not built yet"; thêm dòng đo vào "Measurements" nếu còn việc.
 
 **Bấm thử:** repo 5.000 nhánh (cuộn, lọc, thu gọn, mở); toàn bộ bằng bàn phím; context menu từng loại hàng; solo/hide; double-click checkout; click PR và Actions; VoiceOver đọc được vị trí trong cây.
-
----
-
-## S1. Shallow clone, sparse checkout, tải thêm lịch sử
-
-**Mục tiêu.** Clone nhanh các repo lớn (chỉ lịch sử gần đây, chỉ vài thư mục). Repo shallow hiển thị trung thực: graph biết lịch sử bị cắt, không nói "Beginning of history", và cho tải thêm.
-
-**Hiện trạng.**
-- Hộp thoại clone: `components/CloneInitModals.tsx` (`CloneForm`, 40–125). Chỉ có URL, thư mục cha và tên thư mục. Submit gọi `window.git.clone(url, dest)`.
-- Backend: `GitService::clone_repo` (`service.rs` 545–574) chạy `clone --progress --recurse-submodules -- url dest`.
-  - Tiến độ được gửi qua `evt:progress`.
-  - Có thể dừng giữa chừng qua `cancelOperation(dest)`; khi dừng thì xóa thư mục làm dở.
-- **Không chỗ nào xử lý shallow hay sparse.** Không có `--is-shallow-repository`, không đọc `.git/shallow`, không có `sparse-checkout`.
-  - Commit ở ranh giới shallow (grafted) có `%P` rỗng, nên `parse.rs` cho `parents: []` và graph vẽ nó như commit gốc.
-  - `state/logPaging.ts` `reachedEnd` coi log ngắn là hết lịch sử. Footer của `Graph.tsx` (476–489) vì thế ghi "Beginning of history".
-  - Số ahead/behind có thể sai khi merge-base nằm ngoài ranh giới shallow.
-- Fetch: `GitService::fetch` (`service.rs` 1333–1348) chạy `fetch --progress --tags [--prune] <remote>|--all`.
-
-**Các bước.**
-
-1. **Tùy chọn clone:**
-   - `clone(url, dest, opts?)` nhận tham số thứ ba `CloneOptions` (khai báo trong `types.ts`):
-     - `depth?: number`
-     - `shallowSince?: string` (YYYY-MM-DD)
-     - `singleBranch?: boolean`
-     - `branch?: string`
-     - `sparse?: string[]` (thư mục, cone mode)
-     - `blobless?: boolean`
-   - Kiểm tra trong `args.rs`:
-     - `depth` là số nguyên từ 1 đến 1.000.000
-     - ngày đúng định dạng
-     - `branch` qua `branch_name`
-     - từng thư mục sparse qua `path_arg`, không bắt đầu bằng `/` hay `-`, không chứa `..`
-   - Ghép tham số: `--depth N`, `--shallow-since=DATE`, `--single-branch`, `--branch B`, `--filter=blob:none` (khi blobless, hoặc mặc định khi có sparse), `--sparse`. Khi có `depth`, thêm `--shallow-submodules`.
-   - Có sparse: sau clone chạy `sparse-checkout set --cone -- <dirs>` dưới cùng cancel token, có dòng tiến độ riêng.
-   - Test tích hợp với repo nguồn tạo tạm (clone qua đường dẫn `file://` để `--depth` có hiệu lực).
-2. **Giao diện clone:**
-   - `CloneForm` thêm khối "Advanced" thu gọn, gồm các trường:
-     - "History": Full / Last N commits / Since date
-     - "Only this branch", kèm ô nhập nhánh (để trống là nhánh mặc định)
-     - "Only these folders" (mỗi dòng một thư mục)
-     - "Download file contents on demand" (blobless)
-   - Giải thích ngắn dưới mỗi tùy chọn. Nhớ lựa chọn gần nhất trong `localStorage`, không lưu vào preferences.
-3. **Trạng thái repo:**
-   - Thêm vào kết quả `status` (hoặc `RepoInfo`) các trường:
-     - `shallow: boolean`, từ `rev-parse --is-shallow-repository`
-     - `sparse: { enabled: boolean, cone: boolean, paths: string[] } | null`, từ `config core.sparseCheckout` và `sparse-checkout list`
-   - Watcher (`git/watcher.rs`): thay đổi ở `.git/shallow` và `.git/info/sparse-checkout` tính là scope `refs`.
-4. **Graph với repo shallow:**
-   - Đọc danh sách SHA trong `.git/shallow`, hoặc lấy commit grafted bằng `log --format=%H%x00%P` rồi so với file đó. Đánh dấu `grafted: true` trên `Commit`.
-   - `graph/layout.ts`: commit grafted vẽ như hàng có `truncated` (đường lane chạy ra mép, giống parent chưa tải), không phải gốc.
-   - `logPaging`: hết log trong repo shallow thì footer ghi "History is shallow" kèm các nút **Fetch 100 more**, **Fetch 1,000 more**, **Fetch full history**.
-   - `revealRef` (`LeftPanel.tsx`): toast "older than the N newest commits" thêm gợi ý tải thêm lịch sử khi repo shallow.
-   - Chỗ hiển thị ahead/behind (`BehindBanner`, compare): khi shallow thì kèm chú thích "may be incomplete (shallow clone)".
-5. **Tải thêm lịch sử:**
-   - Method `fetchHistory(repo, remote | null, deepen: number | null)`: `fetch --progress --deepen=N`, hoặc `--unshallow` khi `deepen` là null.
-   - Dùng `net_lock` và `remote_opts`, như `fetch`.
-   - Thêm action trong `actions/refActions.ts` và lệnh trong command palette "Fetch more history…". Hiện trong menu Repository khi repo shallow.
-6. **Sparse checkout trên repo có sẵn:**
-   - Hộp thoại "Sparse checkout…" (menu Repository và command palette) có nút bật/tắt và danh sách thư mục.
-   - Chọn thư mục bằng cây từ `ls-tree -d -r --name-only HEAD`. Đây là method mới, vì `listFiles` chỉ thấy file đang có trên đĩa.
-   - Method `sparseCheckout(repo, action, paths)`: action là `set`, `add` hoặc `disable`, và luôn dùng cone mode. Lấy `self.lock(repo)`.
-   - Trước khi áp dụng, cảnh báo nếu có thay đổi chưa commit trong các thư mục sắp bị gỡ, vì git sẽ từ chối.
-   - Khi sparse đang bật, thanh trạng thái hoặc header file explorer hiện "Sparse checkout: N folders".
-7. **Tài liệu:**
-   - README: mục Repositories.
-   - ARCHITECTURE: một dòng về cách nhận biết commit grafted.
-   - TODO: gỡ "Sparse checkout and shallow clone options".
-
-**Bấm thử:** clone `--depth 1` một repo lớn trên GitHub (tiến độ, dừng giữa chừng); cuộn tới cuối graph, rồi Fetch 100 more, rồi Fetch full history; clone sparse hai thư mục, rồi thêm một thư mục, rồi tắt sparse; auto-fetch trên repo shallow không làm mất trạng thái shallow; một repo có submodule.
 
 ---
 

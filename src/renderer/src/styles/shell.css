@@ -391,3 +391,12 @@
 .tab-agent-dot.working { background: var(--text-secondary); box-shadow: none; animation: tab-agent-pulse 1.4s ease-in-out infinite; }
 @keyframes tab-agent-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .tab-agent-dot.working { animation: none; } }
+.clone-advanced { border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; }
+.clone-advanced > summary { cursor: pointer; padding: 8px 0; font-size: 12px; color: var(--text-secondary); user-select: none; }
+.clone-advanced > summary:hover { color: var(--text); }
+.clone-advanced[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+.clone-advanced-summary { color: var(--text); }
+.clone-advanced-body { display: flex; flex-direction: column; gap: 12px; padding: 0 0 12px; margin: 0; border: 0; min-width: 0; }
+.clone-history { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.clone-history .check { font-size: 13px; }
+.clone-depth { width: 84px; }

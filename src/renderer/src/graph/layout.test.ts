@@ -97,6 +97,14 @@ describe('computeLayout', () => {
     expect(starts(l, 1)).toEqual([0, 2])
   })
 
+  it('marks the grafted commits of a shallow clone as truncated, not as roots', () => {
+    const edge = { ...c('a'), grafted: true }
+    const l = computeLayout(nodes([c('b', ['a']), edge, c('root')]))
+    expect(l.rows.map((r) => r.truncated)).toEqual([false, true, false])
+    expect(starts(l, 1)).toEqual([])
+    assertContinuity(l)
+  })
+
   it('ends lanes for parents beyond the loaded history', () => {
     const l = computeLayout(nodes([c('b', ['a']), c('a', ['missing'])]))
     expect(l.rows[1].truncated).toBe(true)

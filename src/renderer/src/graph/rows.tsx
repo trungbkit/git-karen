@@ -305,6 +305,10 @@ const GraphCell = memo(function GraphCell({ row, m, width, selected, hasRefs, ac
             strokeOpacity={active ? 1 : 0.25}
           />
         )}
+        {node.commit?.grafted && (
+          // a shallow clone's edge: the lane goes on into history that was not downloaded
+          <path d={`M${nodeX} ${m.mid} V${m.rowH}`} stroke={color} strokeWidth={m.lineWidth} strokeDasharray="2 3" strokeOpacity={0.6} fill="none" />
+        )}
         {paths.map((p, i) => (
           <path
             key={i}
@@ -350,8 +354,9 @@ function NodeView({ row, m, x, color, faded, conflict, showAvatars }: { row: Gra
     return <span className="g-node g-node-merge" style={style(m.mergeSize)} title={node.commit ? `${node.commit.author.name} <${node.commit.author.email}>` : undefined} />
   }
   const a = node.commit.author
+  const edge = node.commit.grafted ? '\nOlder history was not downloaded (shallow clone)' : ''
   return (
-    <span className="g-node g-node-commit" style={style(m.nodeSize)} title={`${a.name} <${a.email}>`}>
+    <span className="g-node g-node-commit" style={style(m.nodeSize)} title={`${a.name} <${a.email}>${edge}`}>
       <Avatar name={a.name} email={a.email} size={m.nodeSize - 2 * m.lineWidth - 2} remote={showAvatars} />
     </span>
   )

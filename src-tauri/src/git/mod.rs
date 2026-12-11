@@ -8,6 +8,7 @@ pub mod parse;
 pub mod recovery;
 pub mod review;
 pub mod service;
+pub mod shallow;
 pub mod smart;
 pub mod watcher;
 

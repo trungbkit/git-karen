@@ -16,9 +16,13 @@ use regex::Regex;
 
 use crate::types::ChangeScope;
 
-// HEAD, refs and operation state: a change here may move the history. `index` only changes the status.
+// HEAD, refs and operation state: a change here may move the history. `index` only changes the status. `shallow`
+// (the grafted commits of a shallow clone) and `info/sparse-checkout` change what the graph and status show.
 static GIT_REFS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(HEAD|refs(/.*)?|packed-refs|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-(merge|apply)(/.*)?|logs/refs/stash)$").unwrap()
+    Regex::new(
+        r"^(HEAD|refs(/.*)?|packed-refs|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-(merge|apply)(/.*)?|logs/refs/stash|shallow|info/sparse-checkout)$",
+    )
+    .unwrap()
 });
 
 /// Paths kept per batch for the ignore check; a bigger batch is reported without filtering.
@@ -295,6 +299,11 @@ impl Worker {
             if !self.add_watch(&git_dir, RecursiveMode::NonRecursive) || !self.add_watch(&git_dir.join("refs"), RecursiveMode::Recursive) {
                 return;
             }
+            // the exclude and sparse-checkout files; best effort, the folder may not exist
+            let info = git_dir.join("info");
+            if info.is_dir() {
+                self.add_watch(&info, RecursiveMode::NonRecursive);
+            }
             self.watched.insert(git_dir);
         }
         let root = self.root.clone();
@@ -487,6 +496,9 @@ mod tests {
         assert_eq!(classify_change(".git/rebase-merge/done"), Some(Refs));
         assert_eq!(classify_change(".git/logs/refs/stash"), Some(Refs));
         assert_eq!(classify_change(".git\\refs\\tags\\v1"), Some(Refs), "Windows separators");
+        assert_eq!(classify_change(".git/shallow"), Some(Refs));
+        assert_eq!(classify_change(".git/info/sparse-checkout"), Some(Refs));
+        assert_eq!(classify_change(".git/shallow.lock"), None);
         assert_eq!(classify_change(".git/refs/heads/main.lock"), None);
         assert_eq!(classify_change(".git/logs/HEAD"), None);
         assert_eq!(classify_change("node_modules/a.js"), None);

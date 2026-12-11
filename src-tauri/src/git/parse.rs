@@ -87,6 +87,10 @@ pub fn parse_log(out: &str) -> Vec<Commit> {
         }
         let (summary, body) = split_message(&f[9..].join(US));
         let parents = f[1].trim();
+        // `%D` names the shallow boundary "grafted" (git's own decoration, never a ref: refs are full names here)
+        let mut refs = parse_decorations(f[8]);
+        let grafted = refs.iter().any(|r| r == "grafted");
+        refs.retain(|r| r != "grafted" && r != "replaced");
         commits.push(Commit {
             sha: f[0].trim().to_string(),
             parents: if parents.is_empty() { vec![] } else { parents.split(' ').map(String::from).collect() },
@@ -94,7 +98,8 @@ pub fn parse_log(out: &str) -> Vec<Commit> {
             committer: Signature { name: f[5].into(), email: f[6].into(), date: num::<i64>(f[7]) * 1000 },
             summary,
             body,
-            refs: parse_decorations(f[8]),
+            refs,
+            grafted,
         });
     }
     commits
@@ -791,6 +796,20 @@ mod tests {
         assert_eq!((c.summary.as_str(), c.body.as_str()), ("subject", "body line"));
         assert_eq!((c.author.date, c.committer.date), (10_000, 20_000));
         assert_eq!(c.refs, vec!["refs/heads/main"]);
+        assert!(!c.grafted);
+    }
+
+    #[test]
+    fn log_marks_the_shallow_boundary_as_grafted() {
+        let rec = |d: &str| format!("{RS}abc{US}{US}A{US}a@x{US}10{US}C{US}c@x{US}20{US}{d}{US}s\n");
+        let c = &parse_log(&rec("refs/tags/v1, grafted"))[0];
+        assert!(c.grafted && c.parents.is_empty());
+        assert_eq!(c.refs, vec!["refs/tags/v1"]);
+        assert!(parse_log(&rec("grafted"))[0].refs.is_empty());
+        // a branch called "grafted" is a full ref name, not the decoration
+        let c = &parse_log(&rec("refs/heads/grafted"))[0];
+        assert!(!c.grafted);
+        assert_eq!(c.refs, vec!["refs/heads/grafted"]);
     }
 
     #[test]
@@ -801,6 +820,7 @@ mod tests {
         let v = serde_json::to_value(&st).unwrap();
         assert!(v["branch"].is_null() && v["headSha"].is_null() && v["operation"].is_null());
         assert!(v.get("upstream").is_none());
+        assert!(v["sparse"].is_null() && v["shallow"] == false);
     }
 
     #[test]

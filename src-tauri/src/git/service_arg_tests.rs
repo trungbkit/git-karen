@@ -18,6 +18,13 @@ async fn rejects_option_like_names_revisions_and_urls_from_ipc() {
     let cases = [
         ("init", json!([new_repo, "-f"]), "Invalid branch name: -f"),
         ("clone", json!([up, dest]), "Invalid remote URL: --upload-pack=touch pwned"),
+        ("clone", json!(["../x.git", dest, {"branch": "-f"}]), "Invalid branch name: -f"),
+        ("clone", json!(["../x.git", dest, {"shallowSince": "--x"}]), "Invalid date: --x (use YYYY-MM-DD)"),
+        ("clone", json!(["../x.git", dest, {"depth": 0}]), "Invalid depth: 0 (use 1 to 1,000,000 commits)"),
+        ("clone", json!(["../x.git", dest, {"sparse": ["--x"]}]), "Invalid folder: --x"),
+        ("fetchHistory", json!([repo, up]), "Invalid remote name: --upload-pack=touch pwned"),
+        ("fetchHistory", json!([repo, "origin", 0]), "Invalid depth: 0 (use 1 to 1,000,000 commits)"),
+        ("sparseCheckout", json!([repo, "set", ["../up"]]), "Invalid folder: ../up"),
         ("commitDetail", json!([repo, "--output=x"]), "Invalid revision: --output=x"),
         ("diff", json!([repo, {"kind": "commit", "sha": "-p", "path": "a"}]), "Invalid revision: -p"),
         ("diff", json!([repo, {"kind": "compare", "from": sha, "to": "--output=x", "path": "a"}]), "Invalid revision: --output=x"),

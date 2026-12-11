@@ -120,6 +120,8 @@ export type ModalState =
   | { kind: 'cleanupBranches'; base?: string }
   /** Let the AI group all uncommitted changes into several commits, made one after another */
   | { kind: 'splitCommit' }
+  /** Choose the folders of a sparse checkout, or turn it off */
+  | { kind: 'sparseCheckout' }
 
 export const WELCOME_TAB = '__welcome__'
 /** The workspace view: a table of the repositories of a workspace */

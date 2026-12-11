@@ -55,3 +55,14 @@ export function shouldLoadMore(s: LoadMoreState): boolean {
   if (s.rowsAtLastLoad !== null && s.rowCount <= s.rowsAtLastLoad) return false
   return s.lastVisible >= s.rowCount - LOAD_AHEAD_ROWS
 }
+
+/** The deepen counts the graph's footer offers in a shallow clone (null: the full history). */
+export const DEEPEN_CHOICES: (number | null)[] = [100, 1000, null]
+
+/** How much older history to fetch, as typed: "250" -> 250, "all" -> null (the full history), anything else -> undefined. */
+export function parseDeepen(text: string): number | null | undefined {
+  const t = text.trim().toLowerCase().replace(/[,_\s]/g, '')
+  if (t === 'all' || t === 'full') return null
+  const n = Number(t)
+  return /^\d+$/.test(t) && n >= 1 && n <= 1_000_000 ? n : undefined
+}

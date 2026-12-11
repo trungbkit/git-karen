@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import type { Commit, Preferences, Ref } from '@shared/types'
 import { useStore, type RepoTab } from '../state/store'
-import { dropMenuItems } from '../actions/refActions'
+import { dropMenuItems, fetchHistory } from '../actions/refActions'
 import { showContextMenu, type MenuItem } from '../ui/ContextMenu'
 import { Icon } from '../ui/Icon'
 import { COLUMNS, GRAPH_AUTO_MAX, visibleColumns, type ColumnId } from './columns'
@@ -20,7 +20,7 @@ import { AvatarHostProvider, useAuthorAvatars } from './authorAvatars'
 import { SearchBox, useCommitSearch } from './SearchBox'
 import { BehindBanner } from './BehindBanner'
 import { DelayedGraphSkeleton } from '../ui/Skeleton'
-import { shouldLoadMore } from '../state/logPaging'
+import { DEEPEN_CHOICES, shouldLoadMore } from '../state/logPaging'
 import './graph.css'
 
 const OVERSCAN = 12
@@ -477,6 +477,8 @@ export function Graph({ repo }: { repo: RepoTab }) {
           <div className="graph-footer" style={{ minWidth: minColsWidth + tail }}>
             {repo.loadingMore ? (
               'Loading more commits…'
+            ) : repo.historyComplete && status?.shallow ? (
+              <ShallowFooter repo={repo} />
             ) : repo.historyComplete ? (
               'Beginning of history'
             ) : (
@@ -488,6 +490,21 @@ export function Graph({ repo }: { repo: RepoTab }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** The end of a shallow clone's history: older commits exist but were not downloaded. */
+function ShallowFooter({ repo }: { repo: RepoTab }) {
+  const idle = !repo.busy
+  return (
+    <span className="graph-footer-shallow">
+      <span title="This is a shallow clone: older commits were not downloaded">History is shallow</span>
+      {DEEPEN_CHOICES.map((n) => (
+        <button key={n ?? 'all'} className="btn ghost small" disabled={!idle} onClick={() => void fetchHistory(n, repo.path)}>
+          {n === null ? 'Fetch full history' : `Fetch ${n.toLocaleString()} more`}
+        </button>
+      ))}
+    </span>
   )
 }
 

@@ -17,6 +17,8 @@ export const COMMANDS = {
   openWorkspace: 'view:workspace',
   createBranch: 'repo:createBranch',
   cleanupBranches: 'repo:cleanupBranches',
+  fetchHistory: 'repo:fetchHistory',
+  sparseCheckout: 'repo:sparseCheckout',
   stash: 'repo:stash',
   popStash: 'repo:popStash',
   undo: 'repo:undo',

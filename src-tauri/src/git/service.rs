@@ -13,6 +13,7 @@ use tokio::sync::OwnedMutexGuard;
 use super::args::{branch_name, config_key, object_arg, path_arg, remote_name, remote_url, rev_arg, tag_name};
 use super::exec::{git, CancelToken, LineSink, Opts, Output, CANCELLED};
 use super::parse::*;
+use super::shallow::clone_args;
 use super::watcher::{RepoWatcher, WatchConfig, WatchEvent};
 use crate::types::*;
 
@@ -111,6 +112,24 @@ fn op_key(path: &str) -> String {
     std::path::absolute(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string())
 }
 
+/// The operation in progress in the repository whose git dir is `dir`.
+fn operation_in(dir: &Path) -> Option<&'static str> {
+    let has = |f: &str| dir.join(f).exists();
+    if has("rebase-merge") || has("rebase-apply") {
+        Some("rebase")
+    } else if has("MERGE_HEAD") {
+        Some("merge")
+    } else if has("CHERRY_PICK_HEAD") {
+        Some("cherry-pick")
+    } else if has("REVERT_HEAD") {
+        Some("revert")
+    } else if has("BISECT_LOG") {
+        Some("bisect")
+    } else {
+        None
+    }
+}
+
 fn to_value<T: Serialize>(v: T) -> Res<Value> {
     serde_json::to_value(v).map_err(io_err)
 }
@@ -192,7 +211,7 @@ impl GitService {
         match method {
             "open" => ret!(self.open(&a.get::<String>(0)?)),
             "init" => ret!(self.init(&a.get::<String>(0)?, a.get::<Option<String>>(1)?)),
-            "clone" => ret!(self.clone_repo(&a.get::<String>(0)?, &a.get::<String>(1)?)),
+            "clone" => ret!(self.clone_repo(&a.get::<String>(0)?, &a.get::<String>(1)?, a.get::<Option<CloneOptions>>(2)?.unwrap_or_default())),
             _ => {
                 let repo: String = match method {
                     "getConfig" | "setConfig" | "unsetConfig" | "testSigning" => a.get::<Option<String>>(0)?.unwrap_or_default(),
@@ -275,6 +294,9 @@ impl GitService {
                     "stashApply" => ret!(self.stash_apply(r, a.get(1)?, false)),
                     "stashPop" => ret!(self.stash_apply(r, a.get(1)?, true)),
                     "stashDrop" => ret!(self.stash_drop(r, a.get(1)?)),
+                    "fetchHistory" => ret!(self.fetch_history(r, a.get(1)?, a.get(2)?)),
+                    "sparseCheckout" => ret!(self.sparse_checkout(r, &a.get::<String>(1)?, a.get::<Option<Vec<String>>>(2)?.unwrap_or_default())),
+                    "treeFolders" => ret!(self.tree_folders(r)),
                     "fetch" => ret!(self.fetch(r, a.get(1)?, a.get::<Option<bool>>(2)?.unwrap_or(false), a.get::<Option<bool>>(3)?.unwrap_or(false))),
                     "pull" => ret!(self.pull(r, a.get::<Option<String>>(1)?.as_deref().unwrap_or("ff"))),
                     "push" => ret!(self.push(r, a.get::<Option<_>>(1)?.unwrap_or_default())),
@@ -461,21 +483,7 @@ impl GitService {
     }
 
     pub(super) async fn operation(&self, repo: &str) -> Res<Option<&'static str>> {
-        let dir = PathBuf::from(self.git_dir(repo).await?);
-        let has = |f: &str| dir.join(f).exists();
-        Ok(if has("rebase-merge") || has("rebase-apply") {
-            Some("rebase")
-        } else if has("MERGE_HEAD") {
-            Some("merge")
-        } else if has("CHERRY_PICK_HEAD") {
-            Some("cherry-pick")
-        } else if has("REVERT_HEAD") {
-            Some("revert")
-        } else if has("BISECT_LOG") {
-            Some("bisect")
-        } else {
-            None
-        })
+        Ok(operation_in(Path::new(&self.git_dir(repo).await?)))
     }
 
     async fn remote_names(&self, repo: &str) -> Res<Vec<String>> {
@@ -543,8 +551,9 @@ impl GitService {
         self.open(path).await
     }
 
-    pub async fn clone_repo(&self, url: &str, dest: &str) -> Res<RepoInfo> {
+    pub async fn clone_repo(&self, url: &str, dest: &str, opts: CloneOptions) -> Res<RepoInfo> {
         remote_url(url)?;
+        let (extra, sparse) = clone_args(&opts)?;
         let dest = std::path::absolute(dest).map_err(io_err)?;
         let parent = dest.parent().unwrap_or(Path::new("/")).to_string_lossy().into_owned();
         let dest = dest.to_string_lossy().into_owned();
@@ -552,7 +561,16 @@ impl GitService {
         let existed = Path::new(&dest).exists();
         let op = self.remote_op(&dest);
         let opts = self.remote_opts(&dest, "clone", &op);
-        let res = self.write_opts(&parent, args!["clone", "--progress", "--recurse-submodules", "--", url, dest.as_str()], opts).await;
+        let a = [args!["clone", "--progress", "--recurse-submodules"], extra, args!["--", url, dest.as_str()]].concat();
+        let mut res = self.write_opts(&parent, a, opts).await.map(drop);
+        if res.is_ok() && !sparse.is_empty() {
+            // `--sparse` checked out the top-level files only; now the folders asked for (in a blobless clone this
+            // downloads their contents, so it runs as part of the clone: same progress, same stop button)
+            let n = sparse.len();
+            (self.progress(&dest, "clone"))(&format!("Checking out {n} folder{}…", if n == 1 { "" } else { "s" }));
+            let opts = self.remote_opts(&dest, "clone", &op);
+            res = self.write_opts(&dest, [args!["sparse-checkout", "set", "--cone", "--"], sparse].concat(), opts).await.map(drop);
+        }
         if let Err(e) = res {
             // a stopped clone may leave a partial checkout behind; git refuses a non-empty destination, so whatever
             // is there now came from this clone
@@ -719,9 +737,16 @@ impl GitService {
     }
 
     pub async fn status(&self, repo: &str) -> Res<WorkingStatus> {
-        let out = self.out(repo, args!["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch", "-z", "-uall"]).await?;
+        let (out, dirs, sparse) = tokio::try_join!(
+            self.out(repo, args!["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch", "-z", "-uall"]),
+            self.out(repo, args!["rev-parse", "--absolute-git-dir", "--is-shallow-repository"]),
+            self.sparse_state(repo)
+        )?;
         let mut st = parse_status(&out);
-        st.operation = self.operation(repo).await?;
+        let mut dirs = dirs.lines();
+        st.operation = operation_in(Path::new(dirs.next().unwrap_or_default()));
+        st.shallow = dirs.next() == Some("true");
+        st.sparse = sparse;
         if st.head_sha.is_some() {
             // line counts for the staging panel
             let (unstaged, staged) = tokio::try_join!(

@@ -620,3 +620,13 @@ button.ai-run-text { color: var(--text-secondary); }
 .accent-picker input[type='color'] { width: 30px; height: 24px; padding: 0 2px; border-radius: 6px; cursor: pointer; }
 .hud-pair { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 12px; }
 .hud-pair span { flex: 1; }
+.sparse-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.sparse-tree { border: 1px solid var(--border); border-radius: 6px; height: 280px; overflow: auto; padding: 4px 0; }
+.sparse-tree > .muted, .sparse-tree > .form-error { padding: 8px 10px; }
+.sparse-row { display: flex; align-items: center; gap: 2px; min-height: 24px; padding-right: 8px; }
+.sparse-row:hover { background: var(--bg-hover); }
+.sparse-row .check { flex: 1; min-width: 0; gap: 6px; font-size: 13px; }
+.sparse-row .check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sparse-twisty { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+span.sparse-twisty { cursor: default; }
+.sparse-chosen { font-size: 12px; word-break: break-word; }

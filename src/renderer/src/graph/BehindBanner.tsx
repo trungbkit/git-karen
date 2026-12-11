@@ -25,6 +25,7 @@ export function BehindBanner({ repo }: { repo: RepoTab }) {
       <span className="ellipsis">
         <b>{notice.upstream}</b> has {commits}: {notice.branch} is behind by {st.behind}
         {st.ahead > 0 && <span className="muted"> and ahead by {st.ahead}</span>}
+        {st.shallow && <span className="muted"> (may be incomplete: shallow clone)</span>}
       </span>
       <span className="grow" />
       <button

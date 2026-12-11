@@ -14,6 +14,7 @@
 .graph-empty.error { color: var(--danger); white-space: pre-wrap; user-select: text; }
 /* end of the loaded history: loading, a button for the next page, or the first commit */
 .graph-footer { height: 36px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-secondary); }
+.graph-footer-shallow { display: flex; align-items: center; gap: 8px; }
 
 /* ---- header ------------------------------------------------------------------------------ */
 .graph-head { flex: none; display: flex; }

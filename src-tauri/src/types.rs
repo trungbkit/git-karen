@@ -19,6 +19,9 @@ pub struct Commit {
     pub summary: String,
     pub body: String,
     pub refs: Vec<String>,
+    /// At the edge of a shallow clone: git hides its parents, which were not downloaded
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub grafted: bool,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -144,6 +147,35 @@ pub struct WorkingStatus {
     pub unstaged: Vec<FileChange>,
     pub conflicted: Vec<FileChange>,
     pub operation: Option<&'static str>,
+    /// A shallow clone: the history stops at the grafted commits
+    pub shallow: bool,
+    /// Only part of the tree is checked out; None when sparse checkout is off
+    pub sparse: Option<SparseState>,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SparseState {
+    /// Cone mode: `paths` are folders. Otherwise they are gitignore-style patterns.
+    pub cone: bool,
+    pub paths: Vec<String>,
+}
+
+/// What `clone` downloads and checks out. Empty: everything.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneOptions {
+    /// Only the newest N commits of each branch
+    pub depth: Option<u32>,
+    /// Only commits since this date (YYYY-MM-DD)
+    pub shallow_since: Option<String>,
+    pub single_branch: Option<bool>,
+    /// The branch to check out (and the only one, with `single_branch`); default: the remote's default branch
+    pub branch: Option<String>,
+    /// Check out only these folders (sparse checkout, cone mode)
+    pub sparse: Option<Vec<String>>,
+    /// Download file contents when they are first needed (`--filter=blob:none`)
+    pub blobless: Option<bool>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

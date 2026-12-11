@@ -6,7 +6,7 @@ import type { CiState, WorkflowJob, WorkflowRun } from '@shared/integrations'
 import { useStore, type RepoTab } from '../state/store'
 import { FAST_POLL_MS, useHosting, useRepoHosting, useWorkflowRuns } from '../state/hosting'
 import { openIntegrationsSettings, openPullRequest } from '../actions/hostingActions'
-import { copyText } from '../actions/refActions'
+import { copyText, fetchMoreHistory } from '../actions/refActions'
 import { showContextMenu, type MenuItem } from '../ui/ContextMenu'
 import { Icon } from '../ui/Icon'
 import { fuzzyMatch } from '../util/fuzzy'
@@ -57,6 +57,13 @@ function revealCommit(repo: RepoTab, sha: string) {
   if (scrollToSha(sha)) return
   void s.loadCommitsUntil(sha, repo.path).then((found) => {
     if (found) setTimeout(() => scrollToSha(sha), 50)
+    else if (useStore.getState().repos[repo.path]?.status?.shallow)
+      s.toast({
+        kind: 'info',
+        title: 'The commit is not in the graph',
+        message: `${sha.slice(0, 7)} hasn't been fetched. This is a shallow clone: it may be older than the history downloaded.`,
+        action: { label: 'Fetch more history…', run: () => void fetchMoreHistory() }
+      })
     else s.toast({ kind: 'info', title: 'The commit is not in the graph', message: `${sha.slice(0, 7)} hasn't been fetched, or it is older than the commits loaded.` })
   })
 }

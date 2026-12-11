@@ -10,6 +10,7 @@ import { CreatePullRequestModal } from './CreatePullRequestModal'
 import { PullRequestModal } from './PullRequestModal'
 import { JobLogModal } from './JobLogView'
 import { CleanupBranchesModal } from './CleanupBranchesModal'
+import { SparseCheckoutModal } from './SparseCheckoutModal'
 
 export function Modals() {
   const modal = useStore((s) => s.modal)
@@ -40,6 +41,8 @@ export function Modals() {
       return <JobLogModal />
     case 'cleanupBranches':
       return <CleanupBranchesModal />
+    case 'sparseCheckout':
+      return <SparseCheckoutModal />
     default:
       return null
   }
