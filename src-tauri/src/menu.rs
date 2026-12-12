@@ -1,5 +1,8 @@
 // Native application menu. Items whose id is a command id (src/shared/commands.ts) are forwarded to the
 // focused window as an `evt:command` event; the `kc:` ids are handled here.
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use tauri::menu::{AboutMetadata, Menu, MenuItem, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_opener::OpenerExt;
@@ -146,6 +149,30 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     let windows = app.webview_windows();
     windows.values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| windows.values().next()).cloned()
+}
+
+/// Commands for windows whose page has not loaded yet, by window label; the page takes them with
+/// `app_call("takeCommands")` once it is ready.
+#[derive(Default)]
+pub struct PendingCommands(Mutex<HashMap<String, Vec<String>>>);
+
+impl PendingCommands {
+    pub fn take(&self, window: &str) -> Vec<String> {
+        self.0.lock().unwrap().remove(window).unwrap_or_default()
+    }
+}
+
+/// Run a command in the focused window. With no window open (macOS keeps running without one, and the menu bar icon
+/// stays) a new window opens and runs it once its page has loaded.
+pub fn send_command(app: &AppHandle, command: &str) {
+    match focused_window(app) {
+        Some(win) => drop(app.emit_to(win.label(), EVT_COMMAND, command)),
+        None => {
+            if let Ok(win) = crate::create_window(app) {
+                app.state::<PendingCommands>().0.lock().unwrap().entry(win.label().to_string()).or_default().push(command.to_string());
+            }
+        }
+    }
 }
 
 pub fn handle_event(app: &AppHandle, id: &str) {

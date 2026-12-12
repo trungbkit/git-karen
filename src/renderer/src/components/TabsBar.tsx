@@ -7,6 +7,7 @@ import { basename } from '../util/format'
 import { isLinkedWorktree } from '../actions/worktreeActions'
 import { useRovingFocus } from '../ui/roving'
 import { useTerminals } from '../state/terminals'
+import { repoAgentState } from '../agents/summary'
 import '../styles/shell.css'
 
 export function TabsBar() {
@@ -16,10 +17,7 @@ export function TabsBar() {
   const setActive = useStore((s) => s.setActiveTab)
   const terminals = useTerminals((s) => s.sessions)
   /** Coding agents per repo tab: one waiting for the user wins over one working */
-  const agentState = (path: string) => {
-    const agents = terminals.filter((m) => m.repo === path && m.agent && !m.exited)
-    return agents.some((m) => m.activity === 'attention') ? 'attention' : agents.some((m) => m.activity === 'working') ? 'working' : null
-  }
+  const agentState = (path: string) => repoAgentState(terminals, path)
   const [dragging, setDragging] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   // the tab strip is one Tab stop; Left/Right move between tabs, Enter/Space activate, Delete closes

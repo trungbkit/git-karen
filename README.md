@@ -15,12 +15,12 @@ Most Git clients show you history. Karen is also where the work happens:
 
 1. **Start an agent** from the toolbar, the terminal panel or the command palette: Claude Code or OpenCode runs in the built-in terminal, optionally in **its own worktree on a new branch**, so several agents can work side by side without stepping on each other (each one gets a WIP row in the graph).
 2. **Point it at files.** Browse the repository in the file explorer (`⌘E` / `Ctrl+E`) and click **Add to prompt**, or right-click a few lines, to type an `@file` reference straight into the agent's prompt.
-3. **Watch it work.** The explorer follows the disk live: open files reload as the agent saves them, changed lines get green and blue gutter markers, and changed files and folders light up in the tree. A badge on the tab tells you when the agent is working or waiting for you, with a system notification while Karen is in the background.
+3. **Watch it work.** The explorer follows the disk live: open files reload as the agent saves them, changed lines get green and blue gutter markers, and changed files and folders light up in the tree. A badge on the tab tells you when the agent is working or waiting for you, with a system notification while Karen is in the background. On macOS the menu bar icon shows every agent of every repository, and clicking one takes you to its terminal.
 4. **Review and ship.** Stage by hunk or line, let AI write the commit message or split the work into several commits, then push and open the pull request in one step. Anything destructive comes with an Undo.
 
 ## Highlights
 
-- **A cockpit for coding agents:** Claude Code and OpenCode in the built-in terminal, one worktree per agent, working/waiting badges and notifications.
+- **A cockpit for coding agents:** Claude Code and OpenCode in the built-in terminal, one worktree per agent, working/waiting badges and notifications, and on macOS a menu bar icon that shows every agent at a glance.
 - **A file explorer that keeps up with your agent:** the working copy as a tree with a "Go to file" filter, syntax-highlighted code with changed-line markers, Markdown previews and images, refreshed as files change on disk, and an editor to fix a few lines without leaving Karen.
 - **A graph that keeps up with big histories:** virtualised rows, older commits loaded as you scroll, and history search by message, author, SHA, path or content.
 - **Precise staging and review:** stage by file, hunk or line; split and word-level diffs; blame and file history that follow renames.
@@ -120,6 +120,7 @@ Most Git clients show you history. Karen is also where the work happens:
 - Command palette, fuzzy finder, and keyboard shortcuts for most actions (with a shortcut reference)
 - Built-in terminal, or your external terminal
 - Coding agents in the built-in terminal: start Claude Code or OpenCode from the terminal panel, the toolbar or the command palette, optionally in a new worktree on its own branch (its changes show as a WIP row in the graph); a badge on the terminal and repository tabs shows an agent working or waiting for you, with a notification while Karen is in the background
+- Menu bar icon (macOS): every coding agent and whether it is working or waiting for you (the icon changes and counts the waiting ones, also on the Dock icon); clicking an agent brings its repository tab and terminal forward, and the menu opens recent repositories, favourites first (Preferences → External tools turns it off)
 - A terminal that types like you expect: Shift+Enter starts a new line in agent prompts, and Vietnamese and other input methods (Telex, VNI) keep accented letters in order
 - A gallery of looks (dark, light, Nord, Solarized, HUD with glow, grid and scanlines, and Christmas with snow and lights), following the system theme, with a custom accent colour and compact density
 - First-run guide on the welcome screen

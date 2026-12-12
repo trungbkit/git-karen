@@ -1,9 +1,11 @@
 // Coding agents in the built-in terminal: start one (here or in a new worktree), and tell the user when one finished
 // or asks something while they were looking elsewhere.
+import { useEffect } from 'react'
 import { create } from 'zustand'
 import { useStore } from '../state/store'
 import { focusSession, newSession, setActiveSession, setAgentHooks, toggleTerminal, useTerminals, type TermMeta } from '../state/terminals'
 import { AGENTS, agentCommandLine, agentDef, agentForCommandLine, programOf, type AgentId } from '../agents/agents'
+import { agentSummary } from '../agents/summary'
 import type { MenuItem } from '../ui/ContextMenu'
 import { basename } from '../util/format'
 
@@ -86,3 +88,37 @@ setAgentHooks({
   },
   attention: announce
 })
+
+/**
+ * Report this window's agents to the menu bar icon (macOS) whenever their list or state changes, and bring one on
+ * screen when it is picked there.
+ */
+export function useMenuBarAgents() {
+  useEffect(() => {
+    if (window.app.platform !== 'darwin') return
+    const repoName = (repo: string) => store().repos[repo]?.info?.name ?? basename(repo)
+    let sent = '[]'
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const send = () => {
+      timer = null
+      const list = agentSummary(useTerminals.getState().sessions, repoName)
+      const json = JSON.stringify(list)
+      if (json === sent) return
+      sent = json
+      window.app.setAgentStatus(list).catch(() => (sent = ''))
+    }
+    // sessions also change with every new window title an agent sets: look a little later, once
+    const offTerminals = useTerminals.subscribe(() => {
+      timer ??= setTimeout(send, 300)
+    })
+    const offShow = window.app.onShowAgent((key) => {
+      const meta = useTerminals.getState().sessions.find((m) => m.key === key)
+      if (meta) showSession(meta)
+    })
+    return () => {
+      offTerminals()
+      offShow()
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
+}

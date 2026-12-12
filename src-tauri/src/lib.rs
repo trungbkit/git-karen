@@ -14,6 +14,7 @@ mod shell_env;
 mod terminal;
 #[cfg(target_os = "macos")]
 mod traffic_lights;
+mod tray;
 mod types;
 mod updater;
 
@@ -87,10 +88,36 @@ async fn app_call(app: AppHandle, window: WebviewWindow, backend: State<'_, Back
     match method.as_str() {
         "getState" => to_value(store().get()),
         "setOpenTabs" => to_value(store().set_open_tabs(a.get(0)?, a.get(1)?)?),
-        "addRecent" => to_value(store().add_recent(&a.get::<String>(0)?)?),
-        "toggleFavorite" => to_value(store().toggle_favorite(&a.get::<String>(0)?)?),
-        "removeRecent" => to_value(store().remove_recent(&a.get::<String>(0)?)?),
-        "setPreferences" => to_value(store().set_preferences(a.get(0)?)?),
+        // the menu bar icon lists recent repositories
+        "addRecent" => {
+            let recent = store().add_recent(&a.get::<String>(0)?)?;
+            tray::refresh(&app);
+            to_value(recent)
+        }
+        "toggleFavorite" => {
+            let recent = store().toggle_favorite(&a.get::<String>(0)?)?;
+            tray::refresh(&app);
+            to_value(recent)
+        }
+        "removeRecent" => {
+            let recent = store().remove_recent(&a.get::<String>(0)?)?;
+            tray::refresh(&app);
+            to_value(recent)
+        }
+        "setPreferences" => {
+            let patch: serde_json::Map<String, Value> = a.get(0)?;
+            let tray_prefs = patch.contains_key("showMenuBarIcon") || patch.contains_key("agentNotifications");
+            let prefs = store().set_preferences(patch)?;
+            if tray_prefs {
+                tray::apply_preferences(&app);
+            }
+            to_value(prefs)
+        }
+        "setAgentStatus" => {
+            tray::set_agents(&app, window.label(), a.get(0)?);
+            Ok(Value::Null)
+        }
+        "takeCommands" => to_value(app.state::<menu::PendingCommands>().take(window.label())),
         "setWorkspaces" => to_value(store().set_workspaces(a.get(0)?)?),
         "takeOpenRequests" => to_value(app.state::<launch::Pending>().take()),
         "discoverRepos" => {
@@ -409,6 +436,8 @@ pub fn run() {
                 zoom: Mutex::new(1.0),
                 window_seq: AtomicUsize::new(0),
             });
+            app.manage(tray::Agents::default());
+            app.manage(menu::PendingCommands::default());
             app.manage(integrations::Integrations::new(state_file(&handle).with_file_name("integrations.json")));
             app.manage(updater::Updates::new(app.package_info().version.to_string()));
             updater::spawn_background_checks(&handle);
@@ -427,14 +456,23 @@ pub fn run() {
             }
             launch::refresh_cli_script(&handle);
             create_window(&handle)?;
+            tray::apply_preferences(&handle);
             Ok(())
         })
-        .on_menu_event(|app, event| menu::handle_event(app, event.id().as_ref()))
+        // the menu bar icon's items reach this handler too
+        .on_menu_event(|app, event| {
+            if !tray::handle_menu_event(app, event.id().as_ref()) {
+                menu::handle_event(app, event.id().as_ref())
+            }
+        })
         .on_page_load(|webview, payload| {
             let app = webview.app_handle();
             match payload.event() {
-                // ptys die with their page (a reload would orphan them)
-                PageLoadEvent::Started => app.state::<Backend>().ptys.kill_owner(webview.label()),
+                // ptys die with their page (a reload would orphan them), and so do its agents
+                PageLoadEvent::Started => {
+                    app.state::<Backend>().ptys.kill_owner(webview.label());
+                    tray::set_agents(app, webview.label(), Vec::new());
+                }
                 PageLoadEvent::Finished if std::env::var_os("KC_DEV_OPEN_TERMINAL").is_some() => {
                     let (app, label) = (app.clone(), webview.label().to_string());
                     std::thread::spawn(move || {
@@ -447,7 +485,10 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::Destroyed = event {
-                window.app_handle().state::<Backend>().ptys.kill_owner(window.label());
+                let app = window.app_handle();
+                app.state::<Backend>().ptys.kill_owner(window.label());
+                app.state::<menu::PendingCommands>().take(window.label());
+                tray::set_agents(app, window.label(), Vec::new());
             }
         })
         .invoke_handler(tauri::generate_handler![

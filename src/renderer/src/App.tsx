@@ -31,6 +31,7 @@ import { WorkspaceView } from './components/WorkspaceView'
 import { AskPassDialog } from './components/AskPassDialog'
 import { useAskPassEvents } from './state/askpass'
 import { useFileDragHint, useOpenRequests } from './actions/openActions'
+import { useMenuBarAgents } from './actions/agentActions'
 import { applyAppearance, fontStack } from './ui/appearance'
 import { SeasonalOverlay } from './ui/seasonal'
 import { syncWindowBackground, useSystemAppearance, useWindowActive } from './ui/systemAppearance'
@@ -101,6 +102,7 @@ export function App() {
   useUpdateEvents()
   useAgentUsagePolling()
   useAskPassEvents()
+  useMenuBarAgents()
   const draggingFiles = useFileDragHint()
   const workspaceTab = useStore((s) => s.activeTab === WORKSPACE_TAB)
   // a dialog that failed clears once another one opens (or none)

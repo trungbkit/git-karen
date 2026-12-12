@@ -441,4 +441,9 @@ export function useKeybindings() {
       off()
     }
   }, [])
+  // commands sent before this window could take them (the menu bar icon opened it), once its tabs are back
+  const restored = useStore((s) => s.restored)
+  useEffect(() => {
+    if (restored) void window.app.takeCommands().then((commands) => commands.forEach((c) => dispatch(c)))
+  }, [restored])
 }

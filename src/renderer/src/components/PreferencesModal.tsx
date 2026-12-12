@@ -234,7 +234,7 @@ export function PreferencesModal() {
       }}
     />
   )
-  const check = (key: 'autoUpdate' | 'rememberTabs' | 'pushAfterCommit' | 'conventionalCommits' | 'showAuthorColumn' | 'showDateColumn' | 'showShaColumn' | 'showChangesColumn' | 'showCommitDescription' | 'showAvatars' | 'showWorktreeWips' | 'syntaxHighlighting' | 'useInAppTerminal' | 'agentNotifications' | 'showAgentUsage', label: string) => (
+  const check = (key: 'autoUpdate' | 'rememberTabs' | 'pushAfterCommit' | 'conventionalCommits' | 'showAuthorColumn' | 'showDateColumn' | 'showShaColumn' | 'showChangesColumn' | 'showCommitDescription' | 'showAvatars' | 'showWorktreeWips' | 'syntaxHighlighting' | 'useInAppTerminal' | 'agentNotifications' | 'showMenuBarIcon' | 'showAgentUsage', label: string) => (
     <label className="check">
       <input type="checkbox" checked={draft[key]} onChange={(e) => set(key, e.target.checked)} />
       {label}
@@ -415,7 +415,11 @@ export function PreferencesModal() {
               <Field label="OpenCode command" hint="Typed into the built-in terminal by Start OpenCode.">
                 {text('opencodeCommand', 'opencode')}
               </Field>
-              {check('agentNotifications', 'Tell me when a coding agent finishes or needs input (a notification while Karen is in the background)')}
+              {check(
+                'agentNotifications',
+                `Tell me when a coding agent finishes or needs input (a notification while Karen is in the background${window.app.platform === 'darwin' ? ', and a count on the Dock icon' : ''})`
+              )}
+              {window.app.platform === 'darwin' && check('showMenuBarIcon', 'Show coding agents in the menu bar (working or waiting for you, with recent repositories)')}
               {check('showAgentUsage', 'Show the usage limits of Claude Code, Codex and OpenCode in the status bar (read from their own sign-in)')}
               <Field label="Diff tool" hint="A git difftool name (git config diff.tool). Leave empty to use the built-in diff.">
                 {text('diffTool', 'e.g. opendiff, meld, bc')}

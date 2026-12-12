@@ -12,7 +12,8 @@ pub const URL_SCHEME: &str = "karen";
 /// Name of the command line tool.
 pub const CLI_NAME: &str = "karen";
 
-/// A path to open as a repository tab. `source` is "cli" (command line, Finder, Dock), "link" or "drop".
+/// A path to open as a repository tab. `source` is "cli" (command line, Finder, Dock), "link", "drop" or "tray" (the
+/// menu bar icon's recent repositories).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct OpenRequest {
     pub path: String,

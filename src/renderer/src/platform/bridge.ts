@@ -90,6 +90,9 @@ const app: AppApi = {
   answerAskPass: (id, answer) => appCall('answerAskPass', id, answer),
   onProgress: (cb) => subscribe(IPC.progress, cb),
   onCommand: (cb) => subscribe<string>(IPC.command, cb),
+  takeCommands: () => appCall('takeCommands'),
+  setAgentStatus: (agents) => appCall('setAgentStatus', agents),
+  onShowAgent: (cb) => subscribe<string>(IPC.showAgent, cb),
   onFullscreenChange(cb) {
     // entering and leaving native fullscreen both resize the window
     const win = getCurrentWindow()

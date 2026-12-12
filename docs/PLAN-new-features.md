@@ -1,12 +1,12 @@
-# Kế hoạch: lệnh Git bằng ngôn ngữ tự nhiên, menu bar
+# Kế hoạch: lệnh Git bằng ngôn ngữ tự nhiên
 
-Tài liệu này dành cho người (hoặc AI model) thực thi không có ngữ cảnh trước đó. Đọc hết mục 1, 2 và 3 trước khi sửa code. Mỗi mục từ T1 trở đi là một phần việc độc lập, làm được trong một phiên riêng, trên một nhánh riêng, thành một PR riêng.
+Tài liệu này dành cho người (hoặc AI model) thực thi không có ngữ cảnh trước đó. Đọc hết mục 1, 2 và 3 trước khi sửa code. Mỗi mục bên dưới là một phần việc độc lập, làm được trong một phiên riêng, trên một nhánh riêng, thành một PR riêng.
 
 ## 1. Bối cảnh
 
 Karen là Git client desktop local-first: Tauri 2 (backend Rust trong `src-tauri/`, gọi `git` CLI của hệ thống) và giao diện React + zustand (`src/renderer/`). Thiết kế và quy ước nằm ở `docs/ARCHITECTURE.md`, hướng dẫn đóng góp ở `CONTRIBUTING.md` (mục "Code conventions"), việc còn mở ở `docs/TODO.md`.
 
-Kế hoạch được viết ngày 2026-12-11 (bản 1.1.2) sau một buổi brainstorm với chủ dự án. Mục E1 (trình sửa file, CodeMirror 6) đã xong cùng ngày trên nhánh `feat/explorer-editor-spike` và được gỡ khỏi tài liệu này; editor cũng được dùng cho ô kết quả của màn hình giải conflict và hộp sửa hunk. Các số dòng ghi dưới đây lấy từ một lần khảo sát code cùng ngày và chỉ gần đúng: tìm theo tên hàm nếu code đã dịch chuyển.
+Kế hoạch được viết ngày 2026-12-11 (bản 1.1.2) sau một buổi brainstorm với chủ dự án. Mục E1 (trình sửa file, CodeMirror 6) đã xong cùng ngày trên nhánh `feat/explorer-editor-spike` và được gỡ khỏi tài liệu này; editor cũng được dùng cho ô kết quả của màn hình giải conflict và hộp sửa hunk. Mục V1 (left panel ảo hóa) và T1 (biểu tượng trên menu bar macOS, `src-tauri/src/tray.rs`) cũng đã xong và được gỡ khỏi đây. Các số dòng ghi dưới đây lấy từ một lần khảo sát code cùng ngày và chỉ gần đúng: tìm theo tên hàm nếu code đã dịch chuyển.
 
 Những điều phải biết về kiến trúc trước khi làm bất kỳ mục nào:
 
@@ -37,72 +37,9 @@ Cỡ: S = dưới nửa ngày, M = một đến hai ngày, L = nhiều ngày. C�
 
 | Mục | Cỡ | Chủ dự án cần chốt |
 |---|---|---|
-| T1. Biểu tượng trên menu bar macOS | M | Chỉ macOS (mặc định) hay cả Windows/Linux; bật mặc định hay không |
 | N1. Lệnh Git bằng ngôn ngữ tự nhiên trong command palette | L | Những thao tác AI được phép đề xuất (mặc định: chỉ thao tác local, không push) |
 
 Làm theo thứ tự trong bảng: từ ít rủi ro đến nhiều rủi ro, và mục sau dùng lại được kinh nghiệm của mục trước. Các mục độc lập về logic nhưng cùng sửa vài file dùng chung (`types.ts`, `gitMethods.ts`, `service.rs`, `keybindings.ts`, `PreferencesModal.tsx`, `README.md`). Có thể làm song song trong các worktree riêng, nhưng merge lần lượt và rebase nhánh sau lên `main` mới nhất trước khi merge.
-
----
-
-## T1. Biểu tượng trên menu bar macOS
-
-**Mục tiêu.** Xem trạng thái coding agent (đang làm, đang chờ bạn) của mọi repo mà không cần mở cửa sổ Karen. Bấm vào một agent thì nhảy tới đúng tab repo và terminal của agent đó.
-
-**Hiện trạng.**
-- **Cargo:** `src-tauri/Cargo.toml` dòng 17 là `tauri = { version = "2", features = [] }`, chưa bật `tray-icon`. Capability không cần đổi vì tray được dựng trong Rust.
-- **Trạng thái agent chỉ có ở renderer:**
-  - Logic đoán trạng thái: `agents/activity.ts`, kiểu `Activity = 'idle' | 'working' | 'attention'`.
-  - Nơi lưu: `state/terminals.ts`, store `useTerminals` với `sessions: TermMeta[]` (`key`, `repo`, `agent`, `label`, `activity`, `exited`).
-  - Cách gộp trạng thái theo repo (attention thắng working) đang viết thẳng trong `components/TabsBar.tsx:19–22`, chưa tách thành helper.
-  - Rust không biết gì về trạng thái agent.
-- **Nhảy tới một agent:** `showSession(meta)` trong `actions/agentActions.ts:56–61`.
-- **Đưa cửa sổ lên trước:** chỉ làm được từ Rust. Mẫu có sẵn là `launch::deliver` (`src-tauri/src/launch.rs:73–89`): unminimize, show, set_focus, rồi emit.
-- **Repo gần đây:** Rust đọc được từ `backend.store` (`app_state.rs`, `recent: Vec<RecentRepo>`), cập nhật trong `add_recent` (114–131).
-- **Khi đóng cửa sổ cuối trên macOS:** app vẫn chạy (`prevent_exit`, `lib.rs` 467–483) nhưng mọi pty bị kill (`WindowEvent::Destroyed` → `kill_owner`). Lúc đó không còn agent nào.
-- **Icon:** chưa có icon template đơn sắc. `src-tauri/icons/icon.svg` có glyph nhánh git (dòng 14–25) để tách ra.
-
-**Phương án mặc định:** chỉ macOS (`#[cfg(target_os = "macos")]`), bật mặc định, tắt được trong Preferences. Windows và Linux làm sau, vì Linux cần `libayatana-appindicator` khi đóng gói.
-
-1. **Cargo:** `features = ["tray-icon", "image-png"]`.
-2. **Icon template:**
-   - Tạo `src-tauri/icons/tray/` với PNG đen trên nền trong suốt, kích thước 18×18 và 36×36 (@2x).
-   - Ba biến thể: thường; working (glyph và một chấm rỗng); attention (glyph và một chấm đặc).
-   - Dựng tray với `icon_as_template(true)` để macOS tự đổi màu theo menu bar.
-   - Nếu máy không có công cụ chuyển SVG sang PNG (`rsvg-convert`, `qlmanage -t`), ghi vào TODO cho chủ dự án và tạm dùng `icon.png` thu nhỏ.
-3. **Đẩy trạng thái từ renderer xuống Rust:**
-   - Tách helper `agentSummary(sessions)` trong `state/terminals.ts` (hoặc `agents/summary.ts`). Helper trả về danh sách `{ key, repo, repoName, agent, label, activity }` của các phiên agent chưa thoát. Có test vitest. `TabsBar` chuyển sang dùng helper này.
-   - `useTerminals.subscribe` → debounce khoảng 300 ms → `window.app.setAgentStatus(list)`, một method `app_call` mới (thêm vào `bridge.ts` và `AppApi`). Chỉ gửi khi danh sách thực sự đổi.
-4. **Rust (`src-tauri/src/tray.rs`):**
-   - `Backend` giữ `Mutex<HashMap<window_label, Vec<AgentStatus>>>`. `setAgentStatus` ghi theo label của cửa sổ gọi. `WindowEvent::Destroyed` xóa mục của cửa sổ đó.
-   - Mỗi lần trạng thái đổi:
-     - Chọn icon: có agent attention thì biến thể attention, không thì có working thì biến thể working, còn lại là icon thường.
-     - `set_title` hiện số agent đang chờ, để trống khi bằng 0.
-     - `set_tooltip`, ví dụ "2 agents working, 1 waiting".
-     - Dựng lại menu.
-   - Menu tray, theo thứ tự:
-     - Mỗi agent một mục: "Claude Code — <repo> (<label>) — Waiting for you". Nhóm "waiting" lên đầu.
-     - Không có agent thì một mục tắt: "No coding agents running".
-     - Đường kẻ phân cách.
-     - "Open Karen".
-     - "Recent repositories ▸": yêu thích trước, tối đa 10 mục.
-     - Đường kẻ phân cách.
-     - "Preferences…", "Quit Karen".
-   - Bấm một agent:
-     1. Show và focus cửa sổ có label đó.
-     2. Emit `evt:showAgent` (thêm vào hằng số Rust và vào `IPC` trong `types.ts`) với `key` tới cửa sổ.
-     3. Renderer gọi `showSession`.
-   - Bấm repo gần đây: `launch::deliver` với `source: "tray"`. Kiểm tra `actions/openActions.ts` không hỏi xác nhận với nguồn này.
-   - "Open Karen": giống `RunEvent::Reopen` (tạo cửa sổ nếu chưa có).
-   - "Preferences…": dùng lại id lệnh của menu app qua `menu::handle_event`. Lưu ý hàm này return sớm khi không có cửa sổ, nên tạo cửa sổ trước.
-   - Dựng lại submenu repo gần đây sau `addRecent`, `toggleFavorite`, `removeRecent` trong `app_call`.
-   - Xử lý sự kiện tray bằng `TrayIconBuilder::on_menu_event`, đừng trộn vào `menu::handle_event` chung.
-5. **Preference `showMenuBarIcon`** (mặc định `true`) trong mục "External tools", cạnh `agentNotifications`. Chỉ hiện trên macOS. Áp dụng ngay khi đổi: trong nhánh `setPreferences` của `app_call` (`lib.rs` khoảng 93), xem patch có key này thì tạo hoặc gỡ tray.
-6. **Tùy chọn, nếu còn thời gian:** đặt số agent đang chờ làm badge trên Dock (`set_badge_count`). Thêm preference riêng hoặc dùng chung preference ở bước 5.
-7. **Tài liệu:** README (mục Interface và Highlights); ARCHITECTURE (một dòng Design choices: trạng thái agent vẫn tính ở renderer, Rust chỉ hiển thị).
-
-**Ngoài phạm vi:** giữ agent chạy sau khi đóng cửa sổ cuối. Pty gắn với cửa sổ, đổi điều này là một thay đổi kiến trúc riêng. Ghi vào TODO như một ý cho sau.
-
-**Bấm thử:** agent working, rồi waiting, rồi bấm từ tray khi Karen ở nền, khi bị thu nhỏ và khi ở Space khác; hai repo mỗi repo một agent; tắt preference; menu bar sáng và tối; đóng cửa sổ cuối (tray còn và "Open Karen" chạy).
 
 ---
 

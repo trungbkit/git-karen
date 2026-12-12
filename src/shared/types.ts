@@ -447,11 +447,25 @@ export interface SearchLogOptions {
 
 /**
  * A path to open from outside the window: the command line (or Finder / the Dock), a karen:// link,
- * or a file or folder dropped on the window.
+ * a file or folder dropped on the window, or the recent repositories of the menu bar icon.
  */
 export interface OpenRequest {
   path: string
-  source: 'cli' | 'link' | 'drop'
+  source: 'cli' | 'link' | 'drop' | 'tray'
+}
+
+/** A coding agent in a built-in terminal, as the menu bar icon shows it (src-tauri/src/tray.rs). */
+export interface AgentStatus {
+  /** The terminal session */
+  key: string
+  repo: string
+  repoName: string
+  /** The agent's name, e.g. "Claude Code" */
+  agent: string
+  /** Shown after the repository, e.g. the branch of the worktree the agent runs in */
+  label?: string
+  /** Waiting for the user and not yet looked at: 'attention' */
+  activity: 'idle' | 'working' | 'attention'
 }
 
 /** The `karen [path]` command line tool. */
@@ -515,8 +529,10 @@ export interface Preferences {
   /** Command lines typed into the built-in terminal to start each coding agent (flags allowed) */
   claudeCommand: string
   opencodeCommand: string
-  /** Tell when a coding agent in the built-in terminal finishes or needs input (tab badges; a notification when Karen is in the background) */
+  /** Tell when a coding agent in the built-in terminal finishes or needs input (tab badges; a notification when Karen is in the background; on macOS a count on the Dock icon) */
   agentNotifications: boolean
+  /** macOS: an icon in the menu bar with the state of every coding agent, recent repositories and a way back to each */
+  showMenuBarIcon: boolean
   /** Usage limits of the Claude Code, Codex and OpenCode subscriptions in the status bar (checked every few minutes) */
   showAgentUsage: boolean
   diffTool: string
@@ -621,6 +637,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   claudeCommand: 'claude',
   opencodeCommand: 'opencode',
   agentNotifications: true,
+  showMenuBarIcon: true,
   showAgentUsage: true,
   diffTool: '',
   mergeTool: '',
@@ -1055,6 +1072,12 @@ export interface AppApi {
   onProgress(cb: (e: ProgressEvent) => void): () => void
   /** Menu / global commands dispatched from the main process (e.g. "view:toggleFuzzyFinder") */
   onCommand(cb: (command: string) => void): () => void
+  /** Commands sent to this window before its page could receive them (the menu bar icon opened it) */
+  takeCommands(): Promise<string[]>
+  /** This window's coding agents, for the menu bar icon (an empty list when it has none) */
+  setAgentStatus(agents: AgentStatus[]): Promise<void>
+  /** The user picked one of this window's agents in the menu bar icon's menu. Returns an unsubscribe fn. */
+  onShowAgent(cb: (key: string) => void): () => void
   updateStatus(): Promise<UpdateStatus>
   /** Ask the release server for a newer version; `download` (default true) fetches one in the background */
   checkForUpdates(download?: boolean): Promise<UpdateStatus>
@@ -1184,5 +1207,6 @@ export const IPC = {
   progress: 'evt:progress',
   command: 'evt:command',
   openRequests: 'evt:openRequests',
+  showAgent: 'evt:showAgent',
   update: 'evt:update'
 } as const

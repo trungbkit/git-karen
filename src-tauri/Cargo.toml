@@ -41,9 +41,11 @@ keyring = "3"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# the menu bar icon (src/tray.rs); Linux would need libayatana-appindicator to build and package
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAccessibility", "NSButton", "NSColor", "NSColorSpace", "NSControl", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAccessibility", "NSApplication", "NSButton", "NSColor", "NSColorSpace", "NSControl", "NSDockTile", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString"] }
 keyring = { version = "3", features = ["apple-native"] }
 
