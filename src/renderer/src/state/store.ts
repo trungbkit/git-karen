@@ -52,6 +52,11 @@ export type CenterView =
 
 export interface RepoTab {
   path: string
+  /**
+   * A tab of the last session not looked at yet: the repository is not opened, watched or read until the tab is
+   * first activated (see `loadPending`), so startup only loads the tab that had the focus.
+   */
+  pending?: boolean
   info: RepoInfo | null
   commits: Commit[]
   /** Commits the log is asked for once the user scrolled past the first page (`prefs.commitLimit`); kept by refreshes */
@@ -268,6 +273,27 @@ export function setErrorToast(build: typeof errorToast) {
   errorToast = build
 }
 
+/**
+ * Open a restored tab's repository the first time it is shown: resolve it, watch it and load its graph. A folder
+ * that is gone or no longer a repository leaves the tab with the error, for the user to close.
+ */
+async function loadPending(path: string) {
+  const get = useStore.getState
+  if (!get().repos[path]?.pending) return
+  get().updateRepo(path, { pending: false })
+  let info: RepoInfo
+  try {
+    info = await window.git.open(path)
+  } catch (e) {
+    get().updateRepo(path, { loading: false, error: (e as Error).message })
+    return
+  }
+  if (!get().repos[path]) return
+  get().updateRepo(path, { info })
+  void window.git.watch(path)
+  await get().refresh(path, { log: true })
+}
+
 /** Record a step of the first-run guide on the welcome screen (opening a repo, the palette, the shortcuts). */
 function markOnboardingStep(step: 'open' | 'palette' | 'shortcuts') {
   const { prefs, setPrefs } = useStore.getState()
@@ -296,11 +322,18 @@ export const useStore = create<StoreState>((set, get) => ({
     // users of earlier versions (repositories opened, no guide step recorded) skip the first-run guide
     const p = state.preferences
     if (!p.onboardingDone && p.onboardingSteps.length === 0 && state.recent.length > 0) void get().setPrefs({ onboardingDone: true })
-    if (state.preferences.rememberTabs) {
-      for (const tab of state.openTabs) {
-        await get().openRepo(tab).catch(() => undefined)
-      }
-      if (state.activeTab && get().tabs.includes(state.activeTab)) set({ activeTab: state.activeTab })
+    // every tab of the last session comes back at once; only the focused one is read now, the others when shown
+    const saved = state.preferences.rememberTabs ? [...new Set(state.openTabs.filter((p) => p && !isSpecialTab(p)))] : []
+    if (saved.length > 0) {
+      const active = state.activeTab && saved.includes(state.activeTab) ? state.activeTab : saved[saved.length - 1]
+      set((s) => {
+        const tabs = s.tabs.filter((t) => t !== WELCOME_TAB)
+        const added = saved.filter((p) => !tabs.includes(p))
+        const repos = { ...s.repos }
+        for (const p of added) repos[p] = { ...emptyRepo(p), pending: true }
+        return { tabs: [...added, ...tabs], repos, activeTab: active }
+      })
+      void loadPending(active)
     }
     // the watcher says whether the history may have moved; a saved file only changes the status
     window.app.onRepoChanged(({ repo, scope }) => {
@@ -365,7 +398,7 @@ export const useStore = create<StoreState>((set, get) => ({
     if (next.length === 0) next = [WELCOME_TAB]
     const nextActive = activeTab === path ? next[Math.max(0, idx - 1)] ?? next[0] : activeTab
     const { [path]: _closed, ...rest } = repos
-    if (!isSpecialTab(path)) void window.git.unwatch(path)
+    if (!isSpecialTab(path) && !repos[path]?.pending) void window.git.unwatch(path)
     set({ tabs: next, activeTab: nextActive, repos: rest })
     void window.app.setOpenTabs(next.filter((t) => !isSpecialTab(t)), isSpecialTab(nextActive) ? null : nextActive)
   },
@@ -392,14 +425,15 @@ export const useStore = create<StoreState>((set, get) => ({
 
   refresh(path, opts = {}) {
     const repo = path ?? get().activeTab
-    if (!get().repos[repo]) return Promise.resolve()
+    // a restored tab not shown yet is read when it is (loadPending)
+    if (!get().repos[repo] || get().repos[repo].pending) return Promise.resolve()
     return queueRefresh(repo, { log: !!opts.log, full: true })
   },
 
   async loadMoreCommits(path, target) {
     const repo = path ?? get().activeTab
     const tab = get().repos[repo]
-    if (!tab || tab.historyComplete) return
+    if (!tab || tab.pending || tab.historyComplete) return
     const pageSize = get().prefs.commitLimit
     const limit = target ?? nextPageLimit(pageSize, tab.logLimit)
     if (limit <= logLimit(pageSize, tab.logLimit)) return
@@ -527,6 +561,11 @@ export const useStore = create<StoreState>((set, get) => ({
     }
   }
 }))
+
+// whatever makes a restored tab active (a click, a shortcut, closing the tab before it, opening its path again) loads it
+useStore.subscribe((s, prev) => {
+  if (s.activeTab !== prev.activeTab && s.repos[s.activeTab]?.pending) void loadPending(s.activeTab)
+})
 
 /** The active repo tab, or null when the welcome tab is active. */
 export function useActiveRepo(): RepoTab | null {

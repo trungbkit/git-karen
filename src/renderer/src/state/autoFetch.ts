@@ -45,7 +45,7 @@ export function useAutoFetch() {
     const id = setInterval(async () => {
       const { repos, refresh } = useStore.getState()
       for (const path of Object.keys(repos)) {
-        if (repos[path].remotes.length === 0 || repos[path].busy) continue
+        if (repos[path].pending || repos[path].remotes.length === 0 || repos[path].busy) continue
         try {
           const before = upstreamTip(repos[path])
           await window.git.fetch(path, undefined, true, true)
