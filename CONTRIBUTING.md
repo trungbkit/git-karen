@@ -49,7 +49,7 @@ Run these before opening a pull request:
 
 ```sh
 npm run typecheck
-npm run lint         # ESLint
+npm run lint         # oxlint (config in .oxlintrc.json)
 npm run test:web     # vitest
 npm run test:rust    # cargo test
 cargo fmt --manifest-path src-tauri/Cargo.toml --check

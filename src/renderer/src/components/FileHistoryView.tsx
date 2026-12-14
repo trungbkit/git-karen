@@ -16,6 +16,7 @@ import '../styles/review.css'
 
 function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { value: T | undefined; error: string | null } {
   const [state, setState] = useState<{ value: T | undefined; error: string | null }>({ value: undefined, error: null })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the caller passes `deps`
   useEffect(() => {
     let cancelled = false
     setState({ value: undefined, error: null })

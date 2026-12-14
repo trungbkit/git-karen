@@ -14,7 +14,7 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 # `karen [path]` hands its path to the running app; karen:// links
@@ -27,12 +27,12 @@ tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["process", "io-util", "sync", "fs", "macros", "rt-multi-thread", "time", "net"] }
-notify = "8"
+notify = "9"
 portable-pty = "0.9"
 regex = "1"
 tempfile = "3"
 # one-time tokens of the askpass channel (src/askpass.rs)
-getrandom = "0.2"
+getrandom = "0.4"
 # hosting integration tokens live in the OS keychain (platform backends enabled per target below)
 keyring = "3"
 
@@ -42,7 +42,7 @@ libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # the menu bar icon (src/tray.rs); Linux would need libayatana-appindicator to build and package
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAccessibility", "NSApplication", "NSButton", "NSColor", "NSColorSpace", "NSControl", "NSDockTile", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }

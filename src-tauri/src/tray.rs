@@ -262,7 +262,7 @@ mod native {
         let wanted = store_bool(app, "showMenuBarIcon");
         match (wanted, tray(app).is_some()) {
             (true, false) => {
-                let built = icon(Activity::Idle).and_then(|i| TrayIconBuilder::with_id(TRAY_ID).icon(i).icon_as_template(true).tooltip("Karen").build(app));
+                let built = icon(Activity::Idle).and_then(|i| TrayIconBuilder::with_id(TRAY_ID).icon_templated(i).tooltip("Karen").build(app));
                 if let Err(e) = built {
                     eprintln!("menu bar icon: {e}");
                 }
@@ -296,7 +296,7 @@ mod native {
         set_dock_badge(if store_bool(app, "agentNotifications") { c.waiting } else { 0 });
         let Some(tray) = tray(app) else { return };
         if let Ok(image) = icon(c.variant()) {
-            let _ = tray.set_icon_with_as_template(Some(image), true);
+            let _ = tray.set_icon_templated(Some(image));
         }
         let _ = tray.set_title(c.title());
         let _ = tray.set_tooltip(Some(c.tooltip()));
