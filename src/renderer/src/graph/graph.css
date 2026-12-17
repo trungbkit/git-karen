@@ -83,19 +83,23 @@
 mark { background: var(--warning); color: var(--text-inverse); border-radius: 2px; }
 
 /* WIP + stash rows */
+/* the label gives way first; counts and the button always stay whole */
 .g-wip-msg { display: flex; align-items: center; gap: 10px; }
-.g-wip-label { color: var(--text-secondary); font-family: var(--font-mono); font-style: italic; }
-.g-files-readout { display: inline-flex; gap: 10px; font-size: 12px; }
+.g-wip-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-family: var(--font-mono); font-style: italic; }
+.g-files-readout { flex: none; display: inline-flex; gap: 10px; font-size: 12px; }
 .g-files-readout > span { display: inline-flex; align-items: center; gap: 3px; }
 .g-files-readout .modified { color: var(--warning); }
 .g-files-readout .added { color: var(--success); }
 .g-files-readout .deleted, .g-files-readout .conflicted { color: var(--danger); }
 .g-stash-msg { color: var(--text-secondary); font-style: italic; }
-.g-wt-chip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 220px; height: 18px; padding: 0 6px; border-radius: 9px;
-  font-size: 11px; color: var(--text-secondary); background: var(--bg-panel-3); border: 1px solid var(--border);
+/* another worktree's WIP row: its name sits in the Branch / Tag column, dashed like the node */
+.g-ref.g-ref-worktree {
+  cursor: default; background: transparent; color: var(--text-secondary);
+  border: 1px dashed color-mix(in srgb, var(--lane) 70%, transparent);
 }
-.g-row.selected .g-wt-chip { color: var(--text); border-color: var(--border-strong); }
+.g-ref.g-ref-worktree:hover { background: color-mix(in srgb, var(--lane) 15%, transparent); }
+.g-row.selected .g-ref-worktree { color: var(--text); background: color-mix(in srgb, var(--lane) 25%, transparent); }
+.g-ref-line.wip { border-top-style: dashed; opacity: 0.6; }
 .g-wt-open { height: 18px; padding: 0 8px; font-size: 11px; flex: none; }
 .g-wt-wip .g-wip-label { opacity: 0.8; }
 .g-ref-wt { color: var(--text); }

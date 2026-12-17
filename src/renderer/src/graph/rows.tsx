@@ -101,19 +101,23 @@ export const GraphRowView = memo(function GraphRowView(p: RowProps) {
       case 'ref':
         return (
           <div key="ref" className="g-cell g-c-ref" style={{ width: w }}>
-            <RefZone
-              repo={repo}
-              groups={p.pills}
-              ghost={p.ghost}
-              showGhost={node.kind === 'commit'}
-              column={row.column}
-              active={active}
-              onHoverRef={p.onHoverRef}
-            />
+            {p.worktree ? (
+              <WorktreeLabel wt={p.worktree} column={row.column} />
+            ) : (
+              <RefZone
+                repo={repo}
+                groups={p.pills}
+                ghost={p.ghost}
+                showGhost={node.kind === 'commit'}
+                column={row.column}
+                active={active}
+                onHoverRef={p.onHoverRef}
+              />
+            )}
           </div>
         )
       case 'graph':
-        return <GraphCell key="graph" row={row} m={m} width={w} selected={p.selected} hasRefs={hasRefs} active={active} conflict={conflict} showAvatars={p.showAvatars} />
+        return <GraphCell key="graph" row={row} m={m} width={w} selected={p.selected} hasRefs={hasRefs || Boolean(p.worktree)} active={active} conflict={conflict} showAvatars={p.showAvatars} />
       case 'message':
         return (
           <div key="message" className="g-cell g-c-message">
@@ -178,12 +182,8 @@ function Message(p: RowProps) {
     const wt = p.worktree
     const c = wt.changes ?? { modified: 0, added: 0, deleted: 0, conflicted: 0 }
     return (
-      <span className="g-msg g-wip-msg" title={`Uncommitted changes in worktree ${wt.path}`}>
+      <span className="g-msg g-wip-msg" title={`Uncommitted changes in worktree ${worktreeLabel(wt)} (${wt.path})`}>
         <span className="g-wip-label">// WIP</span>
-        <span className="g-wt-chip">
-          <Icon name="worktree" size={12} />
-          <span className="ellipsis">{worktreeLabel(wt)}</span>
-        </span>
         <FilesReadout {...c} />
         {p.selected && (
           <button
@@ -228,6 +228,21 @@ function Message(p: RowProps) {
         </span>
       )}
     </span>
+  )
+}
+
+/** Branch / Tag cell of another worktree's WIP row: which worktree the changes belong to. */
+function WorktreeLabel({ wt, column }: { wt: Worktree; column: number }) {
+  return (
+    <div className="g-refzone" style={{ ['--lane' as string]: laneColor(column) }}>
+      <div className="g-refzone-inner">
+        <span className="g-ref g-ref-worktree" title={`Worktree ${worktreeLabel(wt)}\n${wt.path}`}>
+          <Icon name="worktree" size={12} className="g-ref-icon" />
+          <span className="g-ref-name">{worktreeLabel(wt)}</span>
+        </span>
+        <span className="g-ref-line wip" />
+      </div>
+    </div>
   )
 }
 
@@ -298,11 +313,13 @@ const GraphCell = memo(function GraphCell({ row, m, width, selected, hasRefs, ac
           <line
             x1={0}
             y1={m.mid}
-            x2={nodeX}
+            // a WIP node is hollow: stop at its edge
+            x2={strip ? nodeX : Math.max(0, nodeX - half)}
             y2={m.mid}
             stroke={color}
             strokeWidth={active ? 2 : 1}
-            strokeOpacity={active ? 1 : 0.25}
+            strokeOpacity={active ? 1 : strip ? 0.25 : 0.6}
+            strokeDasharray={strip ? undefined : '2 3'}
           />
         )}
         {node.commit?.grafted && (
