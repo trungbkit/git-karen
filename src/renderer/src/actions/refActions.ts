@@ -555,6 +555,43 @@ async function gitflowFinish(kind: keyof typeof GITFLOW_PREFIXES, name: string) 
 // ---------------------------------------------------------------------------------------------
 // menus
 
+/** Reword HEAD: amend only its message, leaving whatever is staged out of the commit */
+export async function editHeadMessage(repo: RepoTab) {
+  let current: string
+  try {
+    current = await git().headMessage(repo.path)
+  } catch (e) {
+    store().toast({ kind: 'error', title: 'Could not read the commit message', message: (e as Error).message })
+    return
+  }
+  const [summary, ...rest] = current.split('\n')
+  const status = repo.status
+  // ahead 0: the upstream already has HEAD, so the new commit replaces published history
+  const pushed = !!status?.upstream && status.ahead === 0
+  const res = await prompt({
+    title: 'Edit commit message',
+    message: pushed
+      ? `This commit is already on ${status?.upstream}. Editing it rewrites history, so the branch will need a force push.`
+      : 'Only the message changes; staged changes stay staged.',
+    fields: [
+      { name: 'summary', label: 'Summary', initial: summary, validate: (v) => (v.trim() ? null : 'The summary is required') },
+      { name: 'description', label: 'Description', initial: rest.join('\n').trim(), multiline: true }
+    ],
+    confirmLabel: 'Save message'
+  })
+  if (!res) return
+  const message = res.description.trim() ? `${res.summary.trim()}\n\n${res.description.trim()}` : res.summary.trim()
+  if (message === current.trim()) return
+  let before: string | null = null
+  const ok = await store().run('Editing commit message', async (r) => {
+    before = await git().resolveRef(r, 'HEAD')
+    await git().commit(r, message, { amend: true, messageOnly: true })
+  })
+  const old = before as string | null
+  // back to the commit as it was; the index is untouched by a message-only amend
+  if (ok && old) offerUndo(repo.path, 'Edit commit message', (r) => git().reset(r, old, 'soft'), { title: 'Commit message updated' })
+}
+
 export function commitMenuItems(repo: RepoTab, sha: string): MenuItem[] {
   const commit = repo.commits.find((c) => c.sha === sha)
   const head = headSha(repo)
@@ -585,6 +622,11 @@ export function commitMenuItems(repo: RepoTab, sha: string): MenuItem[] {
     { label: 'Create tag here', onClick: () => void createTagAt(sha) },
     { label: 'Create worktree from this commit…', onClick: () => createWorktree(sha) },
     'separator',
+    isHead && {
+      label: 'Edit commit message…',
+      disabled: !!repo.status?.operation,
+      onClick: () => void editHeadMessage(repo)
+    },
     {
       label: 'Cherry pick commit',
       disabled: isHead || ancestorOfHead,

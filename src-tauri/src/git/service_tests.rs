@@ -207,6 +207,24 @@ async fn amends_and_searches_commits() {
     assert_eq!(svc.search_commits(&repo, "test user", None).await.unwrap().len(), 2);
 }
 
+#[tokio::test]
+async fn rewords_head_without_taking_staged_changes() {
+    let (svc, _d, repo) = setup().await;
+    commit_file(&repo, "a.txt", "1\n", "base").await;
+    commit_file(&repo, "b.txt", "1\n", "typo mesage").await;
+    write_file(&repo, "b.txt", "2\n");
+    write_file(&repo, "c.txt", "c\n");
+    svc.stage(&repo, strs(&["c.txt"])).await.unwrap();
+    let opts = CommitOptions { amend: Some(true), message_only: Some(true), ..Default::default() };
+    svc.commit(&repo, "fixed message\n\nwith body", opts).await.unwrap();
+    assert_eq!(svc.head_message(&repo).await.unwrap(), "fixed message\n\nwith body");
+    let log = svc.log(&repo, LogOptions::default()).await.unwrap();
+    assert_eq!(summaries(&log), ["fixed message", "base"]);
+    let st = svc.status(&repo).await.unwrap();
+    assert_eq!(st.staged.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["c.txt"]);
+    assert_eq!(st.unstaged.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["b.txt"]);
+}
+
 // ----------------------------------------------------------------- commit stats
 
 #[tokio::test]

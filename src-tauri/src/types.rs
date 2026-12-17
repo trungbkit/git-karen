@@ -406,6 +406,8 @@ pub struct ProgressEvent {
 #[serde(rename_all = "camelCase")]
 pub struct CommitOptions {
     pub amend: Option<bool>,
+    /// With `amend`, change only the message: staged changes stay staged and out of the commit (`--only`)
+    pub message_only: Option<bool>,
     pub no_verify: Option<bool>,
     /// Add a Signed-off-by trailer (`--signoff`)
     pub signoff: Option<bool>,

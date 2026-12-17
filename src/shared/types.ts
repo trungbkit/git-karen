@@ -384,6 +384,8 @@ export interface CommitSignature {
 
 export interface CommitOptions {
   amend?: boolean
+  /** With amend, change only the message: staged changes stay staged and out of the commit */
+  messageOnly?: boolean
   noVerify?: boolean
   /** Add a Signed-off-by trailer */
   signoff?: boolean

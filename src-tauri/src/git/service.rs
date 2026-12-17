@@ -1038,6 +1038,10 @@ impl GitService {
         let mut a = args!["commit", "-F", file.to_string_lossy(), "--cleanup=strip"];
         if opts.amend == Some(true) {
             a.push("--amend".into());
+            if opts.message_only == Some(true) {
+                // with no paths, --only commits HEAD's own tree: whatever is staged is left out and stays staged
+                a.push("--only".into());
+            }
         }
         if opts.no_verify == Some(true) {
             a.push("--no-verify".into());
